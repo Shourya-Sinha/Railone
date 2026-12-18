@@ -27,6 +27,7 @@ export interface FareLine { label: string; quantity: number; unitPaise: number; 
 export interface FareQuote {
   fareTableVersion: string;
   disclaimer: string;
+  fareNote?: string;
   distanceKm?: number;
   trainType?: TrainType;
   classCode: string;

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { baseFareForDistance, calculatePlatformFare, calculateRefund, calculateUnreservedFare, FareInputError } from '../../src/domain/fare.js';
+import {
+  baseFareForDistance,
+  calculatePlatformFare,
+  calculateRefund,
+  calculateUnreservedFare,
+  calculateUnreservedFareForRoute,
+  FareInputError,
+} from '../../src/domain/fare.js';
 import { DEMO_FARE_TABLE } from '../../src/domain/fareTable.js';
 
 describe('demo fare dataset', () => {
@@ -91,6 +98,44 @@ describe('calculateUnreservedFare', () => {
   it('rejects unknown train types', () => {
     // @ts-expect-error deliberately invalid
     expect(() => calculateUnreservedFare({ distanceKm: 50, trainType: 'BULLET', adults: 1, children: 0 })).toThrow(/unknown train type/i);
+  });
+});
+
+describe('BKG short-route Second Class estimates', () => {
+  const destinations = ['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP'];
+  const quote = (fromCode: string, toCode: string, trainType: 'ORDINARY' | 'EXPRESS' | 'SUPERFAST', adults = 1, children = 0) =>
+    calculateUnreservedFareForRoute({ fromCode, toCode, distanceKm: 16, trainType, adults, children });
+
+  it.each(destinations)('uses the short-route estimate bands for BKG–%s', (toCode) => {
+    expect(quote('BKG', toCode, 'ORDINARY')).toMatchObject({ classCode: 'II', perAdultPaise: 1000, baseAdultRupees: 10, surchargeRupees: 0 });
+    expect(quote('BKG', toCode, 'EXPRESS')).toMatchObject({ perAdultPaise: 3500, baseAdultRupees: 31, surchargeRupees: 0 });
+    expect(quote('BKG', toCode, 'SUPERFAST')).toMatchObject({ perAdultPaise: 5000, baseAdultRupees: 31, surchargeRupees: 15 });
+  });
+
+  it('applies the same short-route estimates in reverse and keeps child-fare handling', () => {
+    for (const toCode of destinations) {
+      expect(quote(toCode, 'BKG', 'EXPRESS').perAdultPaise).toBe(3500);
+    }
+
+    const ordinary = quote('BKG', 'PNBE', 'ORDINARY', 1, 1);
+    expect(ordinary.perChildPaise).toBe(500);
+    expect(ordinary.totalPaise).toBe(1500);
+    expect(ordinary.fareNote).toContain('minimum-fare-band assumption are unverified');
+    expect(ordinary.fareNote).toContain('no digital-booking discount is modeled');
+
+    const express = quote('BKG', 'PNBE', 'EXPRESS', 1, 1);
+    expect(express.perChildPaise).toBe(2000);
+    expect(express.totalPaise).toBe(5500);
+
+    const superfast = quote('BKG', 'PNBE', 'SUPERFAST', 1, 1);
+    expect(superfast.perChildPaise).toBe(3500);
+    expect(superfast.totalPaise).toBe(8500);
+  });
+
+  it('does not extend overrides beyond the listed BKG links', () => {
+    const unlisted = quote('BKG', 'HWH', 'EXPRESS');
+    expect(unlisted.perAdultPaise).toBe(1000);
+    expect(unlisted.fareNote).toBeUndefined();
   });
 });
 
