@@ -49,7 +49,7 @@ export default function TicketDetailPage() {
       {isNew && b.status === 'CONFIRMED' && (
         <div className="no-print mb-4 flex items-center gap-3 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 animate-pop"><CheckCircle2 className="size-6" /></span>
-          <span className="min-w-0"><h2 className="font-extrabold text-slate-900">Demo booking successful</h2><p className="mt-0.5 text-xs text-slate-600">Thank you, {user?.name.split(/\s+/)[0] ?? 'traveller'}. Your simulated preview is ready; it is <strong className="text-red-600">not valid for travel</strong>.</p></span>
+          <span className="min-w-0"><h2 className="font-extrabold text-slate-900">Demo booking successful</h2><p className="mt-0.5 text-xs text-slate-600">Thank you, {user?.name.split(/\s+/)[0] ?? 'traveller'}. Your simulated preview is ready.</p></span>
         </div>
       )}
       {b.status === 'PENDING_PAYMENT' && (

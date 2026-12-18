@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react';
-import { inr, TRAIN_TYPE_LABEL } from '@/lib/format';
+import { inr } from '@/lib/format';
 import type { FareQuote } from '@/lib/types';
 
 export function FareBreakdown({ quote, compact }: { quote: FareQuote; compact?: boolean }) {
@@ -14,9 +14,7 @@ export function FareBreakdown({ quote, compact }: { quote: FareQuote; compact?: 
         ))}
         {!compact && quote.baseAdultRupees != null && (
           <div className="flex justify-between gap-3 text-xs text-slate-500">
-            <dt>{quote.trainType === 'EXPRESS' && quote.surchargeRupees === 0
-              ? `Base ₹${quote.baseAdultRupees} · local Mail/Express fare matches Ordinary`
-              : `Base ₹${quote.baseAdultRupees} + ${TRAIN_TYPE_LABEL[quote.trainType ?? ''] ?? ''} surcharge ₹${quote.surchargeRupees}`}</dt>
+            <dt>Illustrative base ₹{quote.baseAdultRupees} + prototype category amount ₹{quote.surchargeRupees}</dt>
           </div>
         )}
         <div className="flex justify-between gap-3 border-t border-dashed border-slate-200 pt-2.5">

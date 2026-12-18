@@ -4,7 +4,7 @@
 > RailwayOne Pro is an **original, independent prototype** for demonstrating a railway booking user experience.
 > It is **not** affiliated with, endorsed by or connected to Indian Railways, CRIS, IRCTC or RailOne. It uses none of their logos, assets or APIs.
 > All stations, trains, PNRs, running status, fares and payments are **sample or simulated data**.
-> Every ticket, QR code and receipt it produces is marked **“DEMO ONLY — NOT VALID FOR TRAVEL”** and must never be used as a travel credential.
+> Tickets show demo markings; QR payloads and PDF receipts identify them as **not valid for travel**. They must never be used as travel credentials.
 > No real money moves: payments use a built-in sandbox simulator.
 
 A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front end; Node + Express + TypeScript + PostgreSQL + Prisma on the back end.
@@ -24,9 +24,9 @@ A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front
 - **Reserved search:** mock class availability and days of run.
 - **PNR status** and **running status**, both simulated.
 - **Station search:** dataset-backed autocomplete by name, city or code, with codes shown beside names. Popular stations, recent searches (localStorage) and graceful handling of unknown stations.
-- **Ticket detail:** booking ID, route, date, passengers, fare, timestamps, a *simulated* QR with a DEMO overlay, and a prominent warning banner. Includes a print-friendly layout, a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview.
+- **Ticket detail:** booking ID, route, date, passengers, fare, timestamps, a *simulated* QR with a DEMO overlay, and a five-minute display-only preview countdown. Includes a print-friendly layout, a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview.
 - **My tickets** (active/past), **booking history** (filters), and a **wallet** with demo top-ups and a transaction ledger.
-- **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and **login/register**.
+- **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and **login/register**. The demo notice appears at login rather than as a repeated app-wide or ticket warning banner.
 - Skeleton loaders, empty and error states, inline validation, toasts, accessible forms (labels, `aria-*`, keyboard listbox, 44px+ touch targets, focus rings) and reduced-motion support.
 
 **Admin console** (`/admin`, role `ADMIN` only):
@@ -120,8 +120,9 @@ For cards, any future `MM/YY` expiry and any 3-digit CVV work. Only the last 4 c
 
 ## Demo rules (enforced on the server)
 
-- **Fare table `DEMO-FARE-2026.2`:** distance slabs (`server/src/domain/fareTable.ts`). Ordinary has no surcharge; Mail/Express adds ₹15 (waived for local journeys up to 25 km, matching Ordinary); Superfast adds ₹30.
-  - Adult fare = max(₹10, rounded up to ₹5); local Ordinary/Mail-Express trips start at ₹10, while Mail/Express starts at ₹30 beyond 25 km. Child fare = half base + applicable surcharge.
+- **Unverified demo fare model `DEMO-FARE-2026.2`:** the prototype applies illustrative distance slabs, a ₹15 Mail/Express amount (waived by the existing code at ≤25 km), and a ₹30 Superfast amount. These are legacy assumptions, not verified official fares; do not use the quote for travel. The adult/child rounding rules in the code are prototype behavior only.
+- **Unverified distance estimate:** the server derives `distanceKm` from sample-station coordinates using great-circle distance × 1.22 with a 5 km minimum. This is not route mileage or chargeable railway distance.
+- **Evidence status:** the Ministry of Railways release for the 26 Dec 2025 revision describes fare-change rules but does not provide the complete revised fare table ([PIB release](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2208532&reg=3&lang=2)). The official Danapur system-map page identifies a map dated 18 Jun 2026, but verified mileposts were not available from the retrieved official material ([ECR page](https://ecr.indianrailways.gov.in/view_section.jsp?lang=0&id=0%2C6%2C335)). No fare/distance logic or test expectations have been updated without authoritative fare and route-distance data.
 - **Unreserved tickets:** 1–4 passengers with at least one adult; journeys for today or tomorrow (IST) only; source ≠ destination.
 - **Cancellation:** confirmed, still-valid unreserved tickets only. The refund is the total minus ₹15 clerkage per passenger, credited to the demo wallet. Platform tickets can't be cancelled.
 - **Payment hold:** unpaid bookings expire after 15 minutes.
@@ -146,7 +147,7 @@ npm run typecheck         # strict TypeScript, both workspaces
 | `server/tests/integration/api.test.ts` | Auth, RBAC, CSRF header, booking → pay → cancel, validation errors, admin endpoints |
 | `web/src/components/__tests__/StationPicker.test.tsx` | Station selection UI: popular, autocomplete, keyboard, recents, excluded station, errors |
 | `web/src/lib/__tests__/*.test.ts` | Client validation, recent searches, IST dates, payment input, open-redirect guard |
-| `web/e2e/*.spec.ts` | Full unreserved booking with failed then successful payment, DEMO ticket and cancellation; platform ticket; RBAC; admin; session lifecycle |
+| `web/e2e/*.spec.ts` | Login-only warning visibility; full unreserved booking with failed then successful payment, ticket preview countdown and cancellation; platform ticket; RBAC; admin; session lifecycle |
 
 The integration tests use an **isolated Postgres schema** (`rw1_test`, or `DATABASE_URL_TEST`), which is migrated and seeded automatically. They never touch your dev data.
 

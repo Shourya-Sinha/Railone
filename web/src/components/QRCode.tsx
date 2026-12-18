@@ -5,7 +5,7 @@ import QR from 'qrcode';
  * Renders the SIMULATED ticket QR as crisp SVG. The encoded text itself states
  * "DEMO ONLY — NOT VALID FOR TRAVEL"; it is not a railway travel credential.
  */
-export function QRCode({ value, size = 168, label = 'Simulated QR code — demo only, not a travel credential', void: isVoid }: { value: string; size?: number; label?: string; void?: boolean }) {
+export function QRCode({ value, size = 168, label = 'Sample QR code', void: isVoid }: { value: string; size?: number; label?: string; void?: boolean }) {
   const { path, n } = useMemo(() => {
     const qr = QR.create(value, { errorCorrectionLevel: 'M' });
     const count = qr.modules.size;

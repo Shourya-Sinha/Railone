@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
   ArrowDownUp, ArrowRight, Bell, CalendarDays, ChevronRight, CreditCard, FileSearch, HelpCircle, History,
-  LifeBuoy, MessageSquare, Plus, Radio, Search, ShieldAlert, Smartphone, Ticket, TrainFront, Utensils, Wallet,
+  LifeBuoy, MessageSquare, Plus, Radio, Search, Smartphone, Ticket, TrainFront, Utensils, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
@@ -398,10 +398,6 @@ export function HomePage() {
               </Link>
             ))}
           </Card>
-          <p className="mt-4 flex items-start gap-2 px-1 text-xs text-slate-500">
-            <ShieldAlert className="size-4 shrink-0 text-saffron-600" />
-            RailwayOne Pro is an independent demo. It does not connect to railway systems, and nothing booked here is valid for travel.
-          </p>
         </section>
       </div>
     </div>

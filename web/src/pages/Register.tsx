@@ -65,7 +65,7 @@ export function RegisterPage() {
         </div>
         <TextField label="Confirm password" type="password" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} />
         <Checkbox checked={agree} onChange={setAgree} error={errors.agree}>
-          I understand RailwayOne Pro is a <strong>demo prototype</strong>: tickets are simulated and <strong>not valid for travel</strong>, and no real payments are made.
+          I understand RailwayOne Pro is a <strong>demo prototype</strong> and bookings and payments are simulated.
         </Checkbox>
         <Button type="submit" block size="lg" loading={loading}>Create account</Button>
       </form>

@@ -51,7 +51,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Welcome back" subtitle="Sign in to your RailwayOne Pro demo account">
+    <AuthLayout title="Welcome back" subtitle="Sign in to your RailwayOne Pro demo account" showDemoWarning>
       <form onSubmit={submit} noValidate className="space-y-4">
         {formError && <Alert tone="error">{formError}</Alert>}
         <TextField label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} leading={<Mail className="size-5" />} placeholder="you@example.com" />

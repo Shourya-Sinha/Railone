@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowDownUp, ArrowRight, Check, Info, ShieldAlert, TrainFront, Users } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, Check, Info, TrainFront, Users } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { addDays, istToday } from '@/lib/date';
 import { fmtDay, inr, TRAIN_TYPE_LABEL } from '@/lib/format';
@@ -27,9 +27,9 @@ const STEPS: { key: Step; label: string }[] = [
 ];
 
 const TRAIN_TYPES: { type: TrainType; label: string; detail: string; price: string }[] = [
-  { type: 'ORDINARY', label: 'Ordinary', detail: 'Passenger / MEMU', price: 'From ₹10' },
-  { type: 'EXPRESS', label: 'Mail / Express', detail: 'Local journeys ≤25 km are ₹10', price: 'From ₹30' },
-  { type: 'SUPERFAST', label: 'Superfast', detail: 'Includes demo surcharge', price: 'From ₹40' },
+  { type: 'ORDINARY', label: 'Ordinary', detail: 'Passenger / MEMU · prototype estimate', price: 'Estimate only' },
+  { type: 'EXPRESS', label: 'Mail / Express', detail: 'Prototype category estimate', price: 'Estimate only' },
+  { type: 'SUPERFAST', label: 'Superfast', detail: 'Prototype category estimate', price: 'Estimate only' },
 ];
 
 function Stepper({ step, onJump }: { step: Step; onJump: (s: Step) => void }) {
@@ -172,7 +172,7 @@ export default function UnreservedPage() {
             <Button size="lg" variant="primary" block className="mt-6" onClick={goPassengers} icon={<TrainFront className="size-5" />}>Proceed to book</Button>
           </Card>
           <Alert tone="info" title="No individual train is selected">
-            Unreserved demo tickets apply to any service of the selected type on this route. Choose Ordinary, Mail/Express or Superfast on the next step. The ticket is simulated and not valid for travel.
+            This demo estimates a fare category only; it does not select a specific service or reserve a seat. Choose Ordinary, Mail/Express or Superfast on the next step.
           </Alert>
         </div>
       )}
@@ -225,7 +225,7 @@ export default function UnreservedPage() {
               <div className="col-span-2">
                 <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Route</dt>
                 <dd className="mt-0.5 text-lg font-extrabold">{from.code} <ArrowRight className="inline size-4 text-slate-400" /> {to.code}</dd>
-                <dd className="text-xs text-slate-500">{from.name} → {to.name} · ~{quote.data.quote.distanceKm} km (demo)</dd>
+                <dd className="text-xs text-slate-500">{from.name} → {to.name} · ~{quote.data.quote.distanceKm} km estimate, not rail mileage</dd>
               </div>
               <div><dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ticket type</dt><dd className="mt-0.5 font-semibold">Unreserved · II</dd></div>
               <div><dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Journey date</dt><dd className="mt-0.5 font-semibold">{fmtDay(date)}</dd></div>
@@ -234,10 +234,10 @@ export default function UnreservedPage() {
             </dl>
             <div className="border-t border-slate-100 p-4 md:p-5"><FareBreakdown quote={quote.data.quote} /></div>
           </Card>
-          <Card className="border-l-4 border-red-500 p-4">
-            <p className="flex items-center gap-2 font-bold text-red-700"><ShieldAlert className="size-5" /> Demo only — not valid for travel</p>
-            <p className="mt-1 text-sm text-slate-600">This prototype creates simulated tickets and payments. The booking does not reserve a seat or a specific service.</p>
-            <div className="mt-3"><Checkbox checked={agree} onChange={(v) => { setAgree(v); setAgreeErr(''); }} error={agreeErr}>I understand this is a demo ticket and not a real railway ticket.</Checkbox></div>
+          <Card className="p-4">
+            <p className="font-bold text-slate-800">Demo acknowledgement</p>
+            <p className="mt-1 text-sm text-slate-600">The fare and geographic distance are illustrative; this booking does not select a specific service or reserve a seat.</p>
+            <div className="mt-3"><Checkbox checked={agree} onChange={(v) => { setAgree(v); setAgreeErr(''); }} error={agreeErr}>I understand this prototype creates a simulated journey booking.</Checkbox></div>
           </Card>
           {create.isError && <Alert tone="error" title="Couldn't create booking">{(create.error as ApiError).message}</Alert>}
           <div className="sticky bottom-20 z-10 md:static">
