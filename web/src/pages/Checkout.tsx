@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { ArrowRight, CheckCircle2, Loader2, Lock, ShieldCheck, Timer } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { fmtDay, inr } from '@/lib/format';
-import type { Booking, PaymentInput, PaymentMethod } from '@/lib/types';
+import type { BookingDetailsResponse, PaymentInput, PaymentMethod } from '@/lib/types';
 import { useAuth } from '@/hooks/useAuth';
 import { PageHeader } from '@/components/PageHeader';
 import { Card } from '@/components/ui/Card';
@@ -34,7 +34,7 @@ export default function CheckoutPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [processing, setProcessing] = useState(false);
 
-  const booking = useQuery({ queryKey: ['booking', id], queryFn: () => api<{ booking: Booking }>(`/bookings/${id}`) });
+  const booking = useQuery({ queryKey: ['booking', id], queryFn: () => api<BookingDetailsResponse>(`/bookings/${id}`) });
   const wallet = useQuery({ queryKey: ['wallet', 'summary'], queryFn: () => api<{ balancePaise: number }>('/wallet?pageSize=1') });
   const b = booking.data?.booking;
   const left = useCountdown(b?.holdExpiresAt);
@@ -48,13 +48,13 @@ export default function CheckoutPage() {
     mutationFn: async (payment: PaymentInput) => {
       setProcessing(true);
       await new Promise((r) => setTimeout(r, 1100)); // simulated gateway latency
-      return api<{ booking: Booking; txnRef: string }>(`/bookings/${id}/pay`, { body: payment });
+      return api<BookingDetailsResponse & { txnRef: string }>(`/bookings/${id}/pay`, { body: payment });
     },
     onSettled: () => setProcessing(false),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['bookings'] });
       qc.invalidateQueries({ queryKey: ['wallet'] });
-      qc.setQueryData(['booking', id], { booking: r.booking });
+      qc.setQueryData(['booking', id], { booking: r.booking, payment: r.payment ?? null });
       refresh();
       nav(`/tickets/${id}?new=1`, { replace: true });
     },

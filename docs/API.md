@@ -112,12 +112,14 @@ Current prototype behavior (not official rules):
 | POST | `/bookings/unreserved` | `{ from, to, journeyDate, trainType, trainNumber?, adults, children }` | `201 { booking }` with status `PENDING_PAYMENT` (15-minute hold). `trainNumber` is optional; the current unreserved flow leaves it unset and applies the selected train-type fare to the route. |
 | POST | `/bookings/platform` | `{ station, persons }` | `201 { booking }` |
 | GET | `/bookings?scope=all\|active\|past&status=&type=&page=&pageSize=` | – | `{ bookings, meta }` |
-| GET | `/bookings/:id` | – | `{ booking }` |
-| POST | `/bookings/:id/pay` | A payment object (see below) | `{ booking, txnRef }`. A declined payment returns `402`. |
+| GET | `/bookings/:id` | – | `{ booking, payment }`; `payment` is `null` until a successful booking payment is persisted. |
+| POST | `/bookings/:id/pay` | A payment object (see below) | `{ booking, txnRef, payment }` with the successful persisted transaction reference and sanitized metadata. A declined payment returns `402`. |
 | POST | `/bookings/:id/cancel` | – | `{ booking, refundPaise }` |
 | GET | `/bookings/:id/receipt.pdf` | – | A PDF receipt watermarked **DEMO ONLY — NOT VALID FOR TRAVEL** |
 
-`booking` includes `{ id, bookingRef ("DEMO-UTS-XXXXXXXX" / "DEMO-PF-XXXXXXXX"), type, status, source, destination, journeyDate, trainType, trainNumber, adults, children, passengers, distanceKm, fare, totalPaise, paymentMethod, qrPayload, holdExpiresAt, validFrom, validUntil, paidAt, cancelledAt, refundPaise, createdAt, cancellable, demoWarning }`.
+`booking` includes `{ id, bookingRef ("DEMO-UTS-XXXXXXXX" / "DEMO-PF-XXXXXXXX"), type, status, source, destination, journeyDate, trainType, trainNumber, adults, children, passengers, distanceKm, fare, totalPaise, paymentMethod, qrPayload, holdExpiresAt, validFrom, validUntil, validityRule, paidAt, cancelledAt, refundPaise, createdAt, cancellable, demoWarning }`. `validityRule` is derived from the server's current demo rules; the actual `validFrom` and `validUntil` timestamps are returned separately.
+
+A non-null `payment` includes `{ txnRef, method, createdAt, instrument, vpa, last4 }` from a successful persisted `BOOKING_PAYMENT` transaction. `vpa` is already masked by the sandbox, and unavailable metadata fields are `null`. No failed payment is presented as the booking's payment reference.
 
 Status lifecycle: `PENDING_PAYMENT` → `CONFIRMED` → `CANCELLED`. An unpaid hold becomes `EXPIRED` after 15 minutes.
 Cancellation is allowed only for confirmed **unreserved** tickets that are still valid. The refund is the total minus ₹15 demo clerkage per passenger, credited to the demo wallet.

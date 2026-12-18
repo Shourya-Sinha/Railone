@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { fmtDateTime, fmtDay, inr, METHOD_LABEL, TRAIN_TYPE_LABEL } from '@/lib/format';
-import type { Booking } from '@/lib/types';
+import type { Booking, BookingPayment } from '@/lib/types';
 import { LogoMark } from './Logo';
 import { QRCode } from './QRCode';
 
@@ -55,14 +55,14 @@ function DemoPreviewTimer({ createdAt }: { createdAt: string }) {
         <span className="rotate-180 text-[8px] font-extrabold tracking-[0.16em] text-slate-300 [writing-mode:vertical-rl]">RAILWAYONE PRO</span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col items-center justify-center px-3 py-3 text-center">
-        <p className="text-[10px] font-bold tracking-wide text-slate-200">Dynamic preview · countdown</p>
-        <span className={clsx('mt-0.5 font-mono text-[34px] font-black leading-none tabular-nums tracking-tight', secondsLeft ? 'text-red-500' : 'text-slate-300')} aria-live="polite">
+        <p className="text-[10px] font-bold tracking-wide text-slate-200">{secondsLeft ? 'Dynamic preview · countdown' : 'Preview expired · booking unchanged'}</p>
+        <span className={clsx('mt-0.5 font-mono text-[34px] font-black leading-none tabular-nums tracking-tight', secondsLeft ? 'text-red-500' : 'text-slate-300')} aria-live="polite" aria-label={`Preview ${secondsLeft ? 'time remaining' : 'expired'} ${clock}`}>
           {clock}
         </span>
         <p className="mt-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-300">Ticket booking date &amp; time</p>
         <p className="mt-0.5 text-[15px] font-extrabold tabular-nums text-amber-400">{bookingStamp(createdAt)}</p>
         <p className="mt-1 text-[9px] text-slate-400">Demo preview · non-transferable</p>
-        {secondsLeft === 0 && <p className="mt-1 text-[9px] text-slate-400">Timer ended · booking remains in My Bookings</p>}
+        {secondsLeft === 0 && <p role="status" className="mt-1 text-[9px] font-bold text-amber-300">Preview expired — this is display-only; your booking is unchanged.</p>}
       </div>
       <div className="flex w-7 shrink-0 items-center justify-center border-l border-white/10 bg-black/20 px-1">
         <span className="text-[8px] font-extrabold tracking-[0.16em] text-slate-300 [writing-mode:vertical-rl]">DEMO PREVIEW</span>
@@ -72,9 +72,7 @@ function DemoPreviewTimer({ createdAt }: { createdAt: string }) {
 }
 
 function statusLabel(status: Booking['status']) {
-  if (status === 'CONFIRMED') return 'ACTIVE';
-  if (status === 'PENDING_PAYMENT') return 'PAYMENT PENDING';
-  return status;
+  return status === 'PENDING_PAYMENT' ? 'PAYMENT PENDING' : status;
 }
 
 function passengerSummary(b: Booking) {
@@ -85,15 +83,18 @@ function passengerSummary(b: Booking) {
 }
 
 function validityText(b: Booking) {
+  if (b.status === 'CONFIRMED' && b.validFrom && b.validUntil) return `Valid from ${fmtDateTime(b.validFrom)} until ${fmtDateTime(b.validUntil)}`;
   if (b.status === 'CONFIRMED' && b.validUntil) return `Valid until ${fmtDateTime(b.validUntil)}`;
+  if (b.status === 'CONFIRMED' && b.validFrom) return `Valid from ${fmtDateTime(b.validFrom)}`;
   if (b.status === 'PENDING_PAYMENT' && b.holdExpiresAt) return `Payment hold ends ${fmtDateTime(b.holdExpiresAt)}`;
   if (b.status === 'CANCELLED' && b.cancelledAt) return `Cancelled ${fmtDateTime(b.cancelledAt)}`;
+  if (b.status === 'EXPIRED' && b.holdExpiresAt) return `Payment hold expired ${fmtDateTime(b.holdExpiresAt)}`;
   if (b.status === 'EXPIRED') return 'Payment window expired';
-  return 'Validity details unavailable';
+  return 'Validity timestamps unavailable';
 }
 
 /** Ticket-style details for a simulated booking, with its five-minute preview timer. */
-export function TicketCard({ b }: { b: Booking }) {
+export function TicketCard({ b, payment, passengerPhone }: { b: Booking; payment?: BookingPayment | null; passengerPhone?: string | null }) {
   const isPlatform = b.type === 'PLATFORM';
   const voided = b.status !== 'CONFIRMED';
   const typeName = isPlatform ? 'Platform Ticket' : 'Journey Ticket';
@@ -129,14 +130,18 @@ export function TicketCard({ b }: { b: Booking }) {
           <Detail label={isPlatform ? 'Station' : 'Source'} value={<StationValue station={b.source} />} />
           {!isPlatform && <Detail label="Destination" value={b.destination ? <StationValue station={b.destination} /> : <span className="text-slate-400">—</span>} />}
           {!isPlatform && <Detail label="Distance (est.)" value={b.distanceKm != null ? `~${b.distanceKm} km` : '—'} />}
-          <Detail label={isPlatform ? 'Visitor' : 'Passenger'} value={passengerSummary(b)} />
+          <Detail label={isPlatform ? 'Visitor' : 'Passengers'} value={passengerSummary(b)} />
+          <Detail label="Registered passenger mobile" value={passengerPhone || 'Not provided'} wide />
           <Detail label="Ticket type" value={isPlatform ? 'PLATFORM' : 'JOURNEY'} />
-          {!isPlatform && <Detail label="Train types" value={TRAIN_TYPE_LABEL[b.trainType ?? '']?.toUpperCase() ?? '—'} />}
+          {!isPlatform && <Detail label="Train type" value={TRAIN_TYPE_LABEL[b.trainType ?? '']?.toUpperCase() ?? '—'} />}
           <Detail label="Journey date" value={fmtDay(b.journeyDate)} />
           <Detail label="Class" value={className} />
           {b.trainNumber && <Detail label="Train" value={`${b.trainNumber}${b.trainName ? ` · ${b.trainName}` : ''}`} />}
           <Detail label="Fare" value={inr(b.totalPaise, { decimals: true })} />
-          <Detail label="Payment" value={b.paymentMethod ? METHOD_LABEL[b.paymentMethod] : 'Unpaid'} />
+          <Detail label="Payment method" value={b.paymentMethod ? METHOD_LABEL[b.paymentMethod] : 'Unpaid'} />
+          {payment?.txnRef && <Detail label="Payment reference" value={payment.txnRef} mono wide />}
+          {payment?.method === 'DEMO_UPI' && payment.vpa && <Detail label="UPI ID (masked)" value={payment.vpa} />}
+          {payment?.method === 'DEMO_CARD' && payment.last4 && <Detail label="Demo card" value={`•••• ${payment.last4}`} />}
         </dl>
 
         <div className="relative z-10 mt-2.5 rounded-xl border border-dashed border-brand-200 bg-white/80 px-3 py-2">
@@ -148,13 +153,15 @@ export function TicketCard({ b }: { b: Booking }) {
           <div className="min-w-0 flex-1">
             <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-500">Validity</p>
             <p className="mt-0.5 text-[10px] font-semibold leading-snug text-slate-700">{validityText(b)}</p>
-            {b.validFrom && b.status === 'CONFIRMED' && <p className="mt-0.5 text-[9px] text-slate-500">Valid from {fmtDateTime(b.validFrom)}</p>}
+            {b.status === 'CONFIRMED' && b.validityRule && <p className="mt-1 text-[9px] leading-snug text-slate-500">{b.validityRule}</p>}
+            {b.paidAt && <p className="mt-1 text-[9px] text-slate-500">Payment recorded {fmtDateTime(b.paidAt)}</p>}
             <p className="mt-1 text-[9px] text-slate-500">Sample data · simulated booking record</p>
           </div>
           <div className="shrink-0 rounded-lg bg-white p-1 ring-1 ring-slate-200">
             <QRCode value={b.qrPayload ?? `RAILWAYONE-PRO-DEMO|DEMO ONLY — NOT VALID FOR TRAVEL|REF:${b.bookingRef}|VOID`} size={74} void={voided} />
           </div>
         </div>
+        <p className="relative z-10 mt-2 rounded-lg bg-red-50 px-2 py-1.5 text-center text-[9px] font-extrabold leading-snug tracking-wide text-red-700 ring-1 ring-red-100">DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL</p>
       </div>
       <div aria-hidden="true" className="h-2 bg-sky-400" />
     </article>
