@@ -47,11 +47,14 @@ test('unreserved: journey → train type → passengers → review → simulated
 
   // Ticket
   await expect(page).toHaveURL(/\/tickets\/[^/?]+\?new=1/);
-  await expect(page.getByText('Demo booking successful')).toBeVisible();
+  await expect(page.getByText(/Happy journey!/i)).toBeVisible();
   await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
-  await expect(page.getByText('Preview timer · does not change booking status')).toBeVisible();
+  await expect(page.getByText('Dynamic preview · countdown')).toBeVisible();
+  await expect(page.getByText('Ticket booking date & time')).toBeVisible();
+  await expect(page.getByText('Booking UIN')).toBeVisible();
+  await expect(page.getByText('ACTIVE', { exact: true })).toBeVisible();
   await expect(page.getByText(/DEMO-UTS-/).filter({ visible: true }).first()).toBeVisible();
-  await expect(page.getByText(/sample qr/i).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sample QR code' })).toBeVisible();
 
   // Cancellation simulation with refund preview
   await page.getByRole('button', { name: /Cancel ticket \(simulation\)/ }).click();

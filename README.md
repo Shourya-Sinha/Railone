@@ -24,7 +24,7 @@ A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front
 - **Reserved search:** mock class availability and days of run.
 - **PNR status** and **running status**, both simulated.
 - **Station search:** dataset-backed autocomplete by name, city or code, with codes shown beside names. Popular stations, recent searches (localStorage) and graceful handling of unknown stations.
-- **Ticket detail:** booking ID, route, date, passengers, fare, timestamps, a *simulated* QR with a DEMO overlay, and a five-minute display-only preview countdown. Includes a print-friendly layout, a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview.
+- **Ticket detail:** booking ID/UIN, route, journey date, passenger counts, ticket/train type, class, fare, booking timestamp and validity, plus a *simulated* QR with a DEMO overlay and a five-minute display-only preview countdown. Includes a print-friendly layout, a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview.
 - **My tickets** (active/past), **booking history** (filters), and a **wallet** with demo top-ups and a transaction ledger.
 - **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and **login/register**. The demo notice appears at login rather than as a repeated app-wide or ticket warning banner.
 - Skeleton loaders, empty and error states, inline validation, toasts, accessible forms (labels, `aria-*`, keyboard listbox, 44px+ touch targets, focus rings) and reduced-motion support.
