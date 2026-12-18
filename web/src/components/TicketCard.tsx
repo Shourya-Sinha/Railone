@@ -64,7 +64,7 @@ function DemoPreviewTimer({ createdAt, ticketNumber }: { createdAt: string; tick
   return (
     <div style={PREVIEW_DOT_PATTERN} aria-label="Demo ticket preview and countdown" className="relative z-10 flex min-h-[230px] items-stretch overflow-hidden bg-black text-white">
       <div className="flex w-9 shrink-0 items-center justify-center border-r border-dashed border-white/60 px-1">
-        <span className="rotate-180 whitespace-nowrap text-[10px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">INDIAN RAILWAYS</span>
+        <span className="rotate-180 whitespace-nowrap text-[12px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">INDIAN RAILWAYS</span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col items-center justify-center bg-black/10 px-2 py-4 text-center sm:px-3">
         <p className="mb-1 text-[8px] font-bold uppercase tracking-[0.14em] text-white/75">RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL</p>
@@ -80,7 +80,7 @@ function DemoPreviewTimer({ createdAt, ticketNumber }: { createdAt: string; tick
         {secondsLeft === 0 && <p role="status" className="mt-2 text-[9px] font-bold text-amber-300">Preview expired — display only; your booking is unchanged.</p>}
       </div>
       <div className="flex w-9 shrink-0 items-center justify-center border-l border-dashed border-white/60 px-1">
-        <span className="whitespace-nowrap text-[10px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">भारतीय रेल</span>
+        <span className="whitespace-nowrap text-[12px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">भारतीय रेल</span>
       </div>
     </div>
   );

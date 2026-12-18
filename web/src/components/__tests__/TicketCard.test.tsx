@@ -58,8 +58,8 @@ describe('TicketCard', () => {
     const preview = screen.getByLabelText('Demo ticket preview and countdown');
     expect(preview).toHaveClass('bg-black');
     expect((preview as HTMLDivElement).style.backgroundImage).toContain('radial-gradient');
-    expect(screen.getByText('INDIAN RAILWAYS')).toHaveClass('text-[10px]');
-    expect(screen.getByText('भारतीय रेल')).toHaveClass('text-[10px]');
+    expect(screen.getByText('INDIAN RAILWAYS')).toHaveClass('text-[12px]');
+    expect(screen.getByText('भारतीय रेल')).toHaveClass('text-[12px]');
     expect(screen.getByText('INDIAN RAILWAYS').parentElement).toHaveClass('border-r', 'border-dashed');
     expect(screen.getByText('भारतीय रेल').parentElement).toHaveClass('border-l', 'border-dashed');
     expect(screen.getByText('RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL')).toBeInTheDocument();
