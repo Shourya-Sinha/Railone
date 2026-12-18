@@ -19,7 +19,7 @@ A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front
 
 **Traveller app** (bottom navigation on phones, navy sidebar on tablet and desktop):
 - **Home:** greeting, profile shortcut, and a journey card with Unreserved, Reserved and Platform tabs, From/To with swap, and date chips. Also quick actions, recent demo bookings, wallet and help.
-- **Unreserved ticket wizard:** journey → mock train/route → passengers (live server-side fare quote) → review with a required demo acknowledgement → sandbox checkout (15-minute hold) → ticket.
+- **Unreserved ticket wizard:** journey → choose Ordinary, Mail/Express or Superfast (no individual train selection) → passengers (live server-side fare quote) → review with a required demo acknowledgement → sandbox checkout (15-minute hold) → ticket.
 - **Platform ticket:** ₹10 per person, valid for 2 hours.
 - **Reserved search:** mock class availability and days of run.
 - **PNR status** and **running status**, both simulated.
@@ -67,7 +67,7 @@ docker compose up -d db                      # Postgres 17 on localhost:5432 (ma
 
 # 4. Create the schema and load the demo data
 npm run db:deploy      # apply migrations (use db:migrate while developing the schema)
-npm run db:seed        # 132 sample stations, demo + admin accounts, sample history (re-runnable)
+npm run db:seed        # sample stations, demo + admin accounts, sample history (re-runnable)
 ```
 
 ### Run the backend and frontend (two terminals)
@@ -120,8 +120,8 @@ For cards, any future `MM/YY` expiry and any 3-digit CVV work. Only the last 4 c
 
 ## Demo rules (enforced on the server)
 
-- **Fare table `DEMO-FARE-2026.1`:** distance slabs (`server/src/domain/fareTable.ts`). Surcharges: Ordinary ₹0, Mail/Express ₹15, Superfast ₹30.
-  - Adult fare = max(₹10, rounded up to ₹5); child fare = half base + surcharge.
+- **Fare table `DEMO-FARE-2026.2`:** distance slabs (`server/src/domain/fareTable.ts`). Ordinary has no surcharge; Mail/Express adds ₹15 (waived for local journeys up to 25 km, matching Ordinary); Superfast adds ₹30.
+  - Adult fare = max(₹10, rounded up to ₹5); local Ordinary/Mail-Express trips start at ₹10, while Mail/Express starts at ₹30 beyond 25 km. Child fare = half base + applicable surcharge.
 - **Unreserved tickets:** 1–4 passengers with at least one adult; journeys for today or tomorrow (IST) only; source ≠ destination.
 - **Cancellation:** confirmed, still-valid unreserved tickets only. The refund is the total minus ₹15 clerkage per passenger, credited to the demo wallet. Platform tickets can't be cancelled.
 - **Payment hold:** unpaid bookings expire after 15 minutes.
