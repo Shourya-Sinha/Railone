@@ -54,7 +54,7 @@ export const DEMO_FARE_TABLE = {
       EXPRESS: { baseFareRupees: 31, surchargeRupees: 0 },
       SUPERFAST: { baseFareRupees: 31, surchargeRupees: 15 },
     },
-    note: 'Short-route estimates based on Railway Board Commercial Circular 24/2025 (effective 26 Dec 2025); not live RailOne or train-specific fares, and no digital-booking discount is modeled.',
+    note: 'Table-based estimate using Railway Board Commercial Circular 24/2025 (effective 26 Dec 2025). BKG rail mileages and the minimum-fare-band assumption are unverified; not a live RailOne or train-specific quote, and no digital-booking discount is modeled.',
   },
   passengerCategories: [
     { code: 'ADULT', label: 'Adult', description: '12 years and above', baseFareFactor: 1 },

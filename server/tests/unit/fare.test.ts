@@ -120,6 +120,7 @@ describe('BKG short-route Second Class estimates', () => {
     const ordinary = quote('BKG', 'PNBE', 'ORDINARY', 1, 1);
     expect(ordinary.perChildPaise).toBe(500);
     expect(ordinary.totalPaise).toBe(1500);
+    expect(ordinary.fareNote).toContain('minimum-fare-band assumption are unverified');
     expect(ordinary.fareNote).toContain('no digital-booking discount is modeled');
 
     const express = quote('BKG', 'PNBE', 'EXPRESS', 1, 1);

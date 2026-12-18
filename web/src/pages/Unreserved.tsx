@@ -12,6 +12,7 @@ import type { Booking, FareQuote, Station, TrainType } from '@/lib/types';
 import { PageHeader } from '@/components/PageHeader';
 import { StationField } from '@/components/StationPicker';
 import { FareBreakdown } from '@/components/FareBreakdown';
+import { BkgRouteReference } from '@/components/BkgRouteReference';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Segmented';
@@ -31,6 +32,14 @@ const TRAIN_TYPES: { type: TrainType; label: string; detail: string; price: stri
   { type: 'EXPRESS', label: 'Mail / Express', detail: 'Prototype category estimate', price: 'Estimate only' },
   { type: 'SUPERFAST', label: 'Superfast', detail: 'Prototype category estimate', price: 'Estimate only' },
 ];
+
+const BKG_SHORT_ROUTE_DESTINATIONS = new Set(['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP']);
+function hasBkgShortRouteReference(from: Station | null, to: Station | null) {
+  return !!from && !!to && (
+    (from.code === 'BKG' && BKG_SHORT_ROUTE_DESTINATIONS.has(to.code)) ||
+    (to.code === 'BKG' && BKG_SHORT_ROUTE_DESTINATIONS.has(from.code))
+  );
+}
 
 function Stepper({ step, onJump }: { step: Step; onJump: (s: Step) => void }) {
   const idx = STEPS.findIndex((s) => s.key === step);
@@ -211,6 +220,7 @@ export default function UnreservedPage() {
               <div className={clsx(quote.isFetching && 'opacity-60 transition')}><FareBreakdown quote={quote.data.quote} /></div>
             )}
           </Card>
+          {hasBkgShortRouteReference(from, to) && <BkgRouteReference />}
           <div className="sticky bottom-20 z-10 md:static">
             <Button size="lg" variant="primary" block disabled={!!paxError || !quote.data} onClick={() => setStep('review')} className="shadow-raised md:shadow-none">Review booking</Button>
           </div>
