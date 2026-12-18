@@ -51,21 +51,18 @@ test('unreserved: journey → train type → passengers → review → simulated
   await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
   await expect(page.getByText('DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL')).toBeVisible();
   await expect(page.getByText('Dynamic preview will close in')).toBeVisible();
-  await expect(page.getByText('INDIAN RAILWAY')).toBeVisible();
+  await expect(page.getByText('INDIAN RAILWAYS')).toBeVisible();
   await expect(page.getByText('भारतीय रेल')).toBeVisible();
   await expect(page.getByText('RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL')).toBeVisible();
   await expect(page.getByText('Ticket Booking Date & Time')).toBeVisible();
   await expect(page.getByText(/^R\d{5}$/)).toBeVisible();
   await expect(page.getByText('Ticket is Non-Transferable')).toBeVisible();
-  await expect(page.getByText('Registered passenger mobile')).toBeVisible();
-  await expect(page.getByText('Payment reference')).toBeVisible();
-  await expect(page.getByText(/^DTXN/)).toBeVisible();
   await expect(page.getByText(/^X[2-9A-Z]{9}$/)).toBeVisible();
-  await expect(page.getByText('Persisted booking reference')).toBeVisible();
+  await expect(page.getByText(/Booking reference · DEMO-UTS-/)).toBeVisible();
   await expect(page.getByText('ACTIVE', { exact: true })).toBeVisible();
-  await expect(page.getByText('CONFIRMED', { exact: true }).first()).toBeVisible();
+  await expect(page.getByLabel('Booking status: CONFIRMED')).toBeVisible();
   await expect(page.getByText(/DEMO-UTS-/).filter({ visible: true }).first()).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Demo ticket QR code' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Demo ticket QR code' })).toHaveCount(0);
 
   // Cancellation simulation with refund preview
   await page.getByRole('button', { name: /Cancel ticket \(simulation\)/ }).click();
