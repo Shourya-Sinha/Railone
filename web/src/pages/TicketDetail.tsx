@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Printer, RotateCcw, XCircle } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { inr } from '@/lib/format';
-import type { Booking } from '@/lib/types';
+import type { Booking, BookingDetailsResponse } from '@/lib/types';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { PageHeader } from '@/components/PageHeader';
@@ -26,11 +26,11 @@ export default function TicketDetailPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isNew = params.get('new') === '1';
 
-  const q = useQuery({ queryKey: ['booking', id], queryFn: () => api<{ booking: Booking }>(`/bookings/${id}`) });
+  const q = useQuery({ queryKey: ['booking', id], queryFn: () => api<BookingDetailsResponse>(`/bookings/${id}`) });
   const cancel = useMutation({
     mutationFn: () => api<{ booking: Booking; refundPaise: number }>(`/bookings/${id}/cancel`, { method: 'POST' }),
     onSuccess: (r) => {
-      qc.setQueryData(['booking', id], { booking: r.booking });
+      qc.setQueryData<BookingDetailsResponse>(['booking', id], (old) => ({ ...(old ?? {}), booking: r.booking }));
       qc.invalidateQueries({ queryKey: ['bookings'] });
       qc.invalidateQueries({ queryKey: ['wallet'] });
       refresh();
@@ -47,9 +47,9 @@ export default function TicketDetailPage() {
   return (
     <div>
       <PageHeader title="Booking Details" subtitle={mobileLabel(user?.phone ?? null) ?? b.bookingRef} backTo="/tickets" appearance="brand" />
-      {isNew && b.status === 'CONFIRMED' && (
+      {b.status === 'CONFIRMED' && (
         <p className="no-print mb-2 rounded-lg bg-white px-4 py-2.5 text-xs text-slate-600 ring-1 ring-slate-200/80">
-          Thank you, <strong className="font-bold text-slate-800">{user?.name.split(/\s+/)[0] ?? 'traveller'}</strong>. Happy journey!
+          {isNew ? 'Thank you, ' : 'Hello, '}<strong className="font-bold text-slate-800">{user?.name.split(/\s+/)[0] || 'traveller'}</strong>. {isNew ? 'Your simulated booking is confirmed.' : 'Here are your demo booking details.'}
         </p>
       )}
       {b.status === 'PENDING_PAYMENT' && (
@@ -58,7 +58,7 @@ export default function TicketDetailPage() {
         </Alert>
       )}
 
-      <TicketCard b={b} />
+      <TicketCard key={b.id} b={b} payment={q.data.payment} passengerPhone={user?.phone ?? null} />
 
       <div className="no-print mx-auto mt-5 grid max-w-md grid-cols-2 gap-2.5">
         <Button variant="outline" icon={<Printer className="size-4" />} onClick={() => window.print()}>Print</Button>

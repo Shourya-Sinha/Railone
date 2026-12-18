@@ -6,7 +6,7 @@ import { parse } from '../middleware/validate.js';
 import { paymentLimiter } from '../middleware/rateLimit.js';
 import { PageQuery, pageMeta } from '../lib/pagination.js';
 import {
-  bookingDTO, cancelBooking, createPlatformBooking, createUnreservedBooking, expireStaleBookings, getUserBooking, payForBooking,
+  bookingDTO, bookingPaymentDTO, cancelBooking, createPlatformBooking, createUnreservedBooking, expireStaleBookings, getUserBooking, payForBooking,
 } from '../services/bookingService.js';
 import { renderReceiptPdf } from '../services/receipt.js';
 
@@ -67,7 +67,14 @@ bookingsRouter.get('/', async (req, res) => {
 });
 
 bookingsRouter.get('/:id', async (req, res) => {
-  res.json({ booking: bookingDTO(await getUserBooking(req.user!.id, String(req.params.id))) });
+  const userId = req.user!.id;
+  const booking = await getUserBooking(userId, String(req.params.id));
+  const payment = await prisma.transaction.findFirst({
+    where: { bookingId: booking.id, userId, type: 'BOOKING_PAYMENT', status: 'SUCCESS' },
+    orderBy: { createdAt: 'desc' },
+    select: { txnRef: true, method: true, createdAt: true, meta: true },
+  });
+  res.json({ booking: bookingDTO(booking), payment: bookingPaymentDTO(payment) });
 });
 
 bookingsRouter.post('/:id/pay', paymentLimiter, async (req, res) => {

@@ -144,6 +144,8 @@ d('RailwayOne Pro API', () => {
       expect(b.bookingRef).toMatch(/^DEMO-UTS-[A-Z0-9]{8}$/);
       expect(b.totalPaise).toBe(quote.body.quote.totalPaise);
       expect(b.qrPayload).toBeNull();
+      const pendingDetails = await a.get(`/api/bookings/${b.id}`);
+      expect(pendingDetails.body.payment).toBeNull();
 
       const declined = await a.post(`/api/bookings/${b.id}/pay`).set(H).send({ method: 'DEMO_UPI', upiId: 'fail@demoupi' });
       expect(declined.status).toBe(402);
@@ -157,6 +159,12 @@ d('RailwayOne Pro API', () => {
       expect(paid.body.booking.status).toBe('CONFIRMED');
       expect(paid.body.booking.demoWarning).toBe('DEMO ONLY — NOT VALID FOR TRAVEL');
       expect(paid.body.booking.qrPayload).toContain('NOT VALID FOR TRAVEL');
+      expect(paid.body.txnRef).toMatch(/^DTXN/);
+      expect(paid.body.payment).toMatchObject({ txnRef: paid.body.txnRef, method: 'WALLET', instrument: 'RailwayOne demo wallet' });
+      expect(paid.body.booking.validityRule).toContain('end of the journey date');
+      const details = await a.get(`/api/bookings/${b.id}`);
+      expect(details.status).toBe(200);
+      expect(details.body.payment).toMatchObject({ txnRef: paid.body.txnRef, method: 'WALLET' });
 
       const wallet = await a.get('/api/wallet');
       expect(wallet.body.balancePaise).toBe(50_000 - b.totalPaise);
@@ -209,7 +217,10 @@ d('RailwayOne Pro API', () => {
       const created = await a.post('/api/bookings/platform').set(H).send({ station: 'PNBE', persons: 3 });
       expect(created.body.booking.totalPaise).toBe(3000);
       expect(created.body.booking.bookingRef).toMatch(/^DEMO-PF-/);
-      await a.post(`/api/bookings/${created.body.booking.id}/pay`).set(H).send({ method: 'WALLET' }).expect(200);
+      const paid = await a.post(`/api/bookings/${created.body.booking.id}/pay`).set(H).send({ method: 'DEMO_UPI', upiId: 'success@demoupi' }).expect(200);
+      const details = await a.get(`/api/bookings/${created.body.booking.id}`);
+      expect(details.body.payment).toMatchObject({ txnRef: paid.body.txnRef, method: 'DEMO_UPI', vpa: 'su***@demoupi' });
+      expect(details.body.booking.validityRule).toContain('2 hours from payment');
       const cancel = await a.post(`/api/bookings/${created.body.booking.id}/cancel`).set(H);
       expect(cancel.status).toBe(409);
       expect((await a.post('/api/bookings/platform').set(H).send({ station: 'PNBE', persons: 5 })).status).toBe(400);

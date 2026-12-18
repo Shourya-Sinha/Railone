@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import type { Booking } from '@/lib/types';
+import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import type { Booking, BookingPayment } from '@/lib/types';
 import { TicketCard } from '../TicketCard';
 
 const booking: Booking = {
@@ -41,6 +41,7 @@ const booking: Booking = {
   holdExpiresAt: null,
   validFrom: '2026-10-27T15:52:00.000Z',
   validUntil: '2026-10-27T18:29:59.000Z',
+  validityRule: 'Demo unreserved ticket: valid until the end of the journey date (Asia/Kolkata).',
   paidAt: '2026-10-27T15:52:00.000Z',
   cancelledAt: null,
   refundPaise: null,
@@ -49,9 +50,18 @@ const booking: Booking = {
   demoWarning: 'Demo booking only.',
 };
 
+const payment: BookingPayment = {
+  txnRef: 'DTXNABC123PQRST',
+  method: 'DEMO_UPI',
+  createdAt: '2026-10-27T15:52:00.000Z',
+  instrument: 'Demo UPI',
+  vpa: 'su***@demoupi',
+  last4: null,
+};
+
 describe('TicketCard', () => {
   it('shows the booking time, countdown, route, passenger/fare details, UIN and validity', () => {
-    render(<TicketCard b={booking} />);
+    render(<TicketCard b={booking} payment={payment} passengerPhone="9876543210" />);
 
     expect(screen.getByText('Dynamic preview · countdown')).toBeInTheDocument();
     expect(screen.getByText('05:00')).toBeInTheDocument();
@@ -67,10 +77,36 @@ describe('TicketCard', () => {
     expect(screen.getByText('SECOND')).toBeInTheDocument();
     expect(screen.getByText('₹55.00')).toBeInTheDocument();
     expect(screen.getByText('Demo UPI')).toBeInTheDocument();
+    expect(screen.getByText('Registered passenger mobile')).toBeInTheDocument();
+    expect(screen.getByText('9876543210')).toBeInTheDocument();
+    expect(screen.getByText('Payment reference')).toBeInTheDocument();
+    expect(screen.getByText('DTXNABC123PQRST')).toBeInTheDocument();
+    expect(screen.getByText('su***@demoupi')).toBeInTheDocument();
     expect(screen.getByText('Booking UIN')).toBeInTheDocument();
     expect(screen.getAllByText('DEMO-UTS-ABC12345').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Valid until/)).toBeInTheDocument();
+    expect(screen.getByText(/Valid from .* until/)).toBeInTheDocument();
+    expect(screen.getByText(booking.validityRule)).toBeInTheDocument();
+    expect(screen.getByText('DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Sample QR code' })).toBeInTheDocument();
-    expect(screen.getByText('ACTIVE')).toBeInTheDocument();
+    expect(screen.getByText('CONFIRMED')).toBeInTheDocument();
+  });
+
+  it('expires only the display preview after five minutes and handles absent optional data', () => {
+    vi.useFakeTimers();
+    const view = render(<TicketCard b={booking} />);
+    try {
+      expect(screen.getByText('05:00')).toBeInTheDocument();
+      expect(screen.getByText('Not provided')).toBeInTheDocument();
+      expect(screen.queryByText('Payment reference')).not.toBeInTheDocument();
+
+      act(() => { vi.advanceTimersByTime(5 * 60 * 1000); });
+
+      expect(screen.getByText('00:00')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Preview expired');
+      expect(screen.getByText('CONFIRMED')).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 });

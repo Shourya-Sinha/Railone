@@ -1,4 +1,4 @@
-import type { Booking, Prisma, Station, TrainType } from '@prisma/client';
+import type { Booking, Prisma, Station, TrainType, Transaction } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { env } from '../config/env.js';
 import { AppError, invalidJourney, notFound } from '../lib/errors.js';
@@ -49,6 +49,9 @@ export function bookingDTO(b: BookingWithStations) {
     holdExpiresAt: b.holdExpiresAt,
     validFrom: b.validFrom,
     validUntil: b.validUntil,
+    validityRule: b.type === 'PLATFORM'
+      ? `Demo platform ticket: valid for ${DEMO_FARE_TABLE.platform.validityHours} hours from payment.`
+      : 'Demo unreserved ticket: valid until the end of the journey date (Asia/Kolkata).',
     paidAt: b.paidAt,
     cancelledAt: b.cancelledAt,
     refundPaise: b.refundPaise,
@@ -58,6 +61,23 @@ export function bookingDTO(b: BookingWithStations) {
   };
 }
 export type BookingDTO = ReturnType<typeof bookingDTO>;
+
+/** Only expose safe, persisted payment metadata needed by the ticket view. */
+export function bookingPaymentDTO(payment: Pick<Transaction, 'txnRef' | 'method' | 'createdAt' | 'meta'> | null) {
+  if (!payment) return null;
+  const meta = payment.meta && typeof payment.meta === 'object' && !Array.isArray(payment.meta)
+    ? payment.meta as Record<string, unknown>
+    : {};
+  return {
+    txnRef: payment.txnRef,
+    method: payment.method,
+    createdAt: payment.createdAt,
+    instrument: typeof meta.instrument === 'string' ? meta.instrument : null,
+    vpa: typeof meta.vpa === 'string' ? meta.vpa : null,
+    last4: typeof meta.last4 === 'string' ? meta.last4 : null,
+  };
+}
+export type BookingPaymentDTO = NonNullable<ReturnType<typeof bookingPaymentDTO>>;
 
 /** Mark stale unpaid bookings as EXPIRED (optionally only for one user). */
 export async function expireStaleBookings(userId?: string) {
@@ -204,7 +224,7 @@ export async function payForBooking(userId: string, bookingId: string, payment: 
   );
 
   const txnRef = demoTxnRef();
-  await prisma.$transaction(async (tx) => {
+  const successfulTransaction = await prisma.$transaction(async (tx) => {
     if (payment.method === 'WALLET') {
       const debit = await tx.user.updateMany({
         where: { id: userId, walletBalancePaise: { gte: booking.totalFarePaise } },
@@ -231,10 +251,11 @@ export async function payForBooking(userId: string, bookingId: string, payment: 
       link: `/tickets/${booking.id}`,
     });
     await audit('PAYMENT_SUCCEEDED', 'Transaction', { db: tx, entityId: txn.id, actorId: userId, ip, meta: { bookingRef: booking.bookingRef, method: payment.method, amountPaise: booking.totalFarePaise } });
+    return txn;
   });
 
   const updated = await prisma.booking.findUniqueOrThrow({ where: { id: booking.id }, include: withStations });
-  return { booking: bookingDTO(updated), txnRef };
+  return { booking: bookingDTO(updated), txnRef: successfulTransaction.txnRef, payment: bookingPaymentDTO(successfulTransaction) };
 }
 
 export async function cancelBooking(userId: string, bookingId: string, ip?: string) {
