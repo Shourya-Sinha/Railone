@@ -15,12 +15,15 @@ test.describe('guest', () => {
 });
 
 test.describe('session lifecycle', () => {
-  test('sign in, sign out, and protected pages require login again', async ({ page }) => {
+  test('login warning is shown only before authentication', async ({ page }) => {
+    const loginWarning = 'Demo prototype · mock data · not affiliated with Indian Railways';
     await page.goto('/login?next=%2Fprofile');
+    await expect(page.getByText(loginWarning)).toBeVisible();
     await page.getByLabel('Email', { exact: true }).fill(DEMO.email);
     await page.getByLabel('Password', { exact: true }).fill(DEMO.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByText(loginWarning)).toBeHidden();
     await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).last().click();
     await expect(page).toHaveURL(/\/login/);
     await page.goto('/tickets');

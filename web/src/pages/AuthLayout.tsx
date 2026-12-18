@@ -3,11 +3,11 @@ import { QrCode, TrainFront, Wallet } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { DemoStrip } from '@/components/DemoBanner';
 
-export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+export function AuthLayout({ title, subtitle, children, showDemoWarning = false }: { title: string; subtitle: string; children: ReactNode; showDemoWarning?: boolean }) {
   return (
     <div className="min-h-dvh bg-[linear-gradient(180deg,#eaf8ff_0%,#f7fcff_42%,#ffffff_100%)]">
-      <DemoStrip />
-      <main className="mx-auto flex min-h-[calc(100dvh-24px)] w-full max-w-xl flex-col px-4 pb-8 pt-5 sm:px-6">
+      {showDemoWarning && <DemoStrip />}
+      <main className={`${showDemoWarning ? 'min-h-[calc(100dvh-24px)]' : 'min-h-dvh'} mx-auto flex w-full max-w-xl flex-col px-4 pb-8 pt-5 sm:px-6`}>
         <header className="flex justify-center py-5">
           <Logo />
         </header>

@@ -67,7 +67,7 @@ export default function PlatformPage() {
       )}
       <Card className="p-4">
         <Checkbox checked={agree} onChange={(v) => { setAgree(v); setErrors((e) => ({ ...e, agree: '' })); }} error={errors.agree || undefined}>
-          I understand this demo platform ticket is <strong>not valid</strong> for entry to any real railway station.
+          I understand this is a simulated platform pass.
         </Checkbox>
       </Card>
       {create.isError && <Alert tone="error">{(create.error as ApiError).message}</Alert>}

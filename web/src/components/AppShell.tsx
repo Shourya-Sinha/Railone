@@ -7,7 +7,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Logo } from './Logo';
-import { DemoStrip } from './DemoBanner';
 
 const MOBILE_NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -78,11 +77,9 @@ export function AppShell() {
             <LogOut className="size-4" /> Sign out
           </button>
         </div>
-        <p className="px-5 pb-4 text-[10px] leading-snug text-brand-300">Independent demo. Not affiliated with Indian Railways, CRIS, IRCTC or RailOne.</p>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <DemoStrip className="no-print" />
         <main key={loc.pathname} className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-0 animate-fade-up md:px-8 md:pb-12 md:pt-8 lg:max-w-4xl">
           <Outlet />
         </main>

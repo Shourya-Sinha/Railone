@@ -4,7 +4,6 @@ import { DoorOpen, TrainFront } from 'lucide-react';
 import { fmtDateTime, fmtDay, inr, METHOD_LABEL, TRAIN_TYPE_LABEL } from '@/lib/format';
 import type { Booking } from '@/lib/types';
 import { LogoMark } from './Logo';
-import { DemoOnlyBanner } from './DemoBanner';
 import { QRCode } from './QRCode';
 
 function Detail({ label, value, mono, wide }: { label: string; value: React.ReactNode; mono?: boolean; wide?: boolean }) {
@@ -42,7 +41,7 @@ function DemoPreviewTimer() {
   );
 }
 
-/** Ticket-style details for a demo booking. Watermark and warning are always visible. */
+/** Ticket-style details for a simulated booking, with its five-minute preview timer. */
 export function TicketCard({ b }: { b: Booking }) {
   const isPlatform = b.type === 'PLATFORM';
   const voided = b.status !== 'CONFIRMED';
@@ -67,7 +66,6 @@ export function TicketCard({ b }: { b: Booking }) {
         </div>
         <span className="shrink-0 rounded-md bg-white/15 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider">{isPlatform ? 'Platform' : 'Journey'}</span>
       </header>
-      <DemoOnlyBanner compact className="relative z-10" />
       <DemoPreviewTimer />
 
       <div className="relative z-10 bg-[#f4f7fb] px-4 py-3">
@@ -132,10 +130,9 @@ export function TicketCard({ b }: { b: Booking }) {
           <QRCode value={b.qrPayload ?? `RAILWAYONE-PRO-DEMO|DEMO ONLY — NOT VALID FOR TRAVEL|REF:${b.bookingRef}|VOID`} void={voided} />
           {voided && <span className="absolute inset-0 flex items-center justify-center"><span className="-rotate-12 rounded-lg border-2 border-red-600 bg-white/90 px-2 py-1 text-sm font-black uppercase tracking-wider text-red-600">{b.status === 'CANCELLED' ? 'Cancelled' : b.status === 'EXPIRED' ? 'Expired' : 'Unpaid'}</span></span>}
         </div>
-        <p className="mt-2 text-center text-[10px] font-extrabold uppercase tracking-wider text-red-600">Simulated QR · not a travel credential</p>
-        <p className="mt-1 max-w-sm text-center text-[10px] leading-snug text-slate-500">This independent prototype uses sample data and sandbox payments. It is not issued by railway authorities and cannot be used to travel.</p>
+        <p className="mt-2 text-center text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Sample QR · demo</p>
+        <p className="mt-1 max-w-sm text-center text-[10px] leading-snug text-slate-500">Sample data · simulated payment · no connection to railway booking systems.</p>
       </div>
-      <DemoOnlyBanner compact className="relative z-10" />
     </article>
   );
 }

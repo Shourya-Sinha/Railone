@@ -84,17 +84,19 @@ The dataset comes from `server/data/stations.sample.json` and is seeded into the
 ## Fares
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/fares/table` | – | `{ fareTable }`: the full **DEMO-FARE-2026.2** slab table, surcharges, rules and disclaimer |
+| GET | `/fares/table` | – | `{ fareTable }`: the prototype's **DEMO-FARE-2026.2** slab table, category amounts, rules and disclaimer |
 | POST | `/fares/quote` | ✓ | Unreserved: `{ type:"UNRESERVED", from, to, journeyDate, trainType, adults, children }`. Platform: `{ type:"PLATFORM", station, persons }`. Returns `{ quote }`. |
 
 `quote` = `{ fareTableVersion, disclaimer, distanceKm?, trainType?, classCode, baseAdultRupees?, surchargeRupees?, perAdultPaise, perChildPaise, adults, children, lines[{label,quantity,unitPaise,amountPaise}], totalPaise }`
 
-Rules (enforced on the server; the client only mirrors them):
-- Adult fare = max(₹10, ceil5(slab base + applicable surcharge)). Ordinary surcharge: ₹0. Express: ₹15, waived for local journeys up to 25 km so those fares match Ordinary (₹10); beyond 25 km, Mail/Express starts at ₹30. Superfast surcharge: ₹30.
-- Child fare = ceil5(base × 0.5) + applicable surcharge.
-- 1–4 passengers per ticket, with at least one adult. Unreserved journeys are for today or tomorrow (IST) only.
+**Important:** `DEMO-FARE-2026.2` is a legacy illustrative model, not an official Railway Board table. Its distance slabs, ₹15 Mail/Express amount (waived by current code at estimates ≤25 km), and ₹30 Superfast amount are unverified assumptions. Do not rely on returned amounts for travel. The Ministry of Railways' release for the 26 Dec 2025 fare revision describes change rules but not the complete revised fare table ([PIB release](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2208532&reg=3&lang=2)); authoritative complete fares were not available in the reviewed material.
+
+Current prototype behavior (not official rules):
+- Adult fare = max(₹10, ceil5(slab base + applied category amount)). Ordinary amount: ₹0. Mail/Express amount: ₹15, or ₹0 when the estimate is ≤25 km. Superfast amount: ₹30.
+- Child fare = max(₹5, ceil5(base × 0.5) + applied category amount).
+- 1–4 passengers per ticket, with at least one adult. Unreserved journeys are for today or tomorrow (IST).
 - Platform tickets cost ₹10 per person (max 4), are valid for 2 hours, and can't be cancelled.
-- Distance is a demo approximation: great-circle distance × 1.22.
+- `distanceKm` is a coordinate-derived demo estimate: great-circle distance × 1.22 with a 5 km minimum. It is not rail-route or chargeable distance. The official Danapur page identifies a system map dated 18 Jun 2026, but verified mileposts were not available in the reviewed material ([ECR page](https://ecr.indianrailways.gov.in/view_section.jsp?lang=0&id=0%2C6%2C335)). No fare/distance code or test expectations have been changed without authoritative fare and route-distance data.
 
 ## Mock journey data (auth required)
 | Method | Path | Description |

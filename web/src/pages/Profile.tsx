@@ -189,7 +189,7 @@ export default function ProfilePage() {
 
       <Card className="p-4 text-xs leading-relaxed text-slate-500 md:p-5">
         <p className="font-semibold text-slate-700">About RailwayOne Pro</p>
-        <p className="mt-1">Version 1.0.0 · An original railway booking prototype built for demonstration. It is not affiliated with, endorsed by, or connected to Indian Railways, CRIS, IRCTC or RailOne. All stations, trains, fares and tickets are sample or simulated data. Tickets are <strong className="text-red-600">DEMO ONLY — NOT VALID FOR TRAVEL</strong>.</p>
+        <p className="mt-1">Version 1.0.0 · An original railway booking prototype built for demonstration. It is not affiliated with, endorsed by, or connected to Indian Railways, CRIS, IRCTC or RailOne. All stations, trains, fares and tickets are sample or simulated data.</p>
       </Card>
 
       <Button variant="outline" block size="lg" icon={<LogOut className="size-5" />} className="!text-red-700" onClick={async () => { await logout(); nav('/login'); }}>Sign out</Button>

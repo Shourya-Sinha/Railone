@@ -30,10 +30,10 @@ test('unreserved: journey → train type → passengers → review → simulated
   await page.getByRole('button', { name: 'Review booking' }).click();
 
   // Review requires demo acknowledgement
-  await expect(page.getByText('Demo only — not valid for travel')).toBeVisible();
+  await expect(page.getByText('Demo acknowledgement')).toBeVisible();
   await page.getByRole('button', { name: /Confirm & proceed to pay/ }).click();
   await expect(page.getByRole('alert').filter({ hasText: /confirm|acknowledge|tick/i })).toBeVisible();
-  await page.getByLabel('I understand this is a demo ticket and not a real railway ticket.').check();
+  await page.getByLabel('I understand this prototype creates a simulated journey booking.').check();
   await page.getByRole('button', { name: /Confirm & proceed to pay/ }).click();
 
   // Checkout: failed then successful sandbox UPI payment
@@ -48,9 +48,10 @@ test('unreserved: journey → train type → passengers → review → simulated
   // Ticket
   await expect(page).toHaveURL(/\/tickets\/[^/?]+\?new=1/);
   await expect(page.getByText('Demo booking successful')).toBeVisible();
-  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
+  await expect(page.getByText('Preview timer · does not change booking status')).toBeVisible();
   await expect(page.getByText(/DEMO-UTS-/).filter({ visible: true }).first()).toBeVisible();
-  await expect(page.getByText(/simulated qr/i).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/sample qr/i).filter({ visible: true }).first()).toBeVisible();
 
   // Cancellation simulation with refund preview
   await page.getByRole('button', { name: /Cancel ticket \(simulation\)/ }).click();
@@ -76,6 +77,6 @@ test('platform ticket: declined test card then wallet payment', async ({ page })
 
   await page.getByRole('radio', { name: /Demo wallet/ }).click();
   await page.getByRole('button', { name: /\(simulated\)$/ }).click();
-  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
   await expect(page.getByText(/DEMO-PF-/).filter({ visible: true }).first()).toBeVisible();
 });
