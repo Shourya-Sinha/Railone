@@ -73,7 +73,14 @@ describe('TicketCard', () => {
     expect(screen.getByText(/^X[2-9A-Z]{9}$/)).toBeInTheDocument();
     expect(screen.getByText('Display-only demo number')).toBeInTheDocument();
     expect(screen.getByText(`Booking reference · ${booking.bookingRef}`)).toBeInTheDocument();
-    expect(screen.getByLabelText('Booking status: CONFIRMED')).toHaveTextContent('ACTIVE');
+    const activeBadge = screen.getByLabelText('Booking status: CONFIRMED');
+    expect(activeBadge).toHaveTextContent('ACTIVE');
+    expect(activeBadge).toHaveClass('inline-flex', 'items-center', 'gap-1.5', 'bg-emerald-100');
+    const activeDot = activeBadge.querySelector('[aria-hidden="true"]');
+    expect(activeDot?.classList.contains('bg-emerald-800')).toBe(true);
+    const detailBody = container.querySelector('dl')?.parentElement;
+    expect(detailBody?.classList.contains('px-4')).toBe(true);
+    expect(detailBody?.classList.contains('sm:px-5')).toBe(true);
     expect(screen.getByLabelText('Ticket validity')).toHaveTextContent(/Valid from .* until/);
 
     expect(Array.from(container.querySelectorAll('dt')).map((label) => label.textContent)).toEqual([
