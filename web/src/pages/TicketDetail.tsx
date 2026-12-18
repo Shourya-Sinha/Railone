@@ -58,7 +58,7 @@ export default function TicketDetailPage() {
         </Alert>
       )}
 
-      <TicketCard key={b.id} b={b} payment={q.data.payment} passengerPhone={user?.phone ?? null} />
+      <TicketCard key={b.id} b={b} />
 
       <div className="no-print mx-auto mt-5 grid max-w-md grid-cols-2 gap-2.5">
         <Button variant="outline" icon={<Printer className="size-4" />} onClick={() => window.print()}>Print</Button>
