@@ -41,7 +41,7 @@ function Stepper({ step, onJump }: { step: Step; onJump: (s: Step) => void }) {
             aria-current={i === idx ? 'step' : undefined}
             className="flex min-w-0 flex-1 flex-col items-center gap-1 disabled:cursor-default"
           >
-            <span className={clsx('flex size-8 items-center justify-center rounded-full text-sm font-bold transition', i < idx ? 'bg-emerald-600 text-white' : i === idx ? 'bg-brand-800 text-white ring-4 ring-brand-100' : 'bg-slate-200 text-slate-500')}>
+            <span className={clsx('flex size-8 items-center justify-center rounded-full text-sm font-bold transition', i < idx ? 'bg-emerald-600 text-white' : i === idx ? 'bg-brand-600 text-white ring-4 ring-brand-100' : 'bg-slate-200 text-slate-500')}>
               {i < idx ? <Check className="size-4" /> : i + 1}
             </span>
             <span className={clsx('truncate text-[11px] font-semibold', i === idx ? 'text-brand-800' : 'text-slate-500')}>{s.label}</span>
@@ -133,7 +133,7 @@ export default function UnreservedPage() {
 
   return (
     <div>
-      <PageHeader title="Unreserved ticket" subtitle="Demo general-class journey ticket" />
+      <PageHeader title="Unreserved E-Ticket" subtitle="Demo general-class journey ticket" appearance="brand" />
       <Stepper step={step} onJump={setStep} />
 
       {step === 'journey' && (
@@ -293,7 +293,7 @@ export default function UnreservedPage() {
           </Card>
           {create.isError && <Alert tone="error" title="Couldn't create booking">{(create.error as ApiError).message}</Alert>}
           <div className="sticky bottom-20 z-10 md:static">
-            <Button size="lg" variant="saffron" block loading={create.isPending} onClick={confirm} className="shadow-raised md:shadow-none">
+            <Button size="lg" variant="primary" block loading={create.isPending} onClick={confirm} className="shadow-raised md:shadow-none">
               Confirm & proceed to pay {inr(quote.data.quote.totalPaise)}
             </Button>
           </div>

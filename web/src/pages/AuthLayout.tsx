@@ -5,38 +5,29 @@ import { DemoStrip } from '@/components/DemoBanner';
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-white">
+    <div className="min-h-dvh bg-[linear-gradient(180deg,#eaf8ff_0%,#f7fcff_42%,#ffffff_100%)]">
       <DemoStrip />
-      <div className="flex flex-1 flex-col lg:flex-row">
-        <section className="relative overflow-hidden bg-gradient-to-br from-brand-950 via-brand-900 to-brand-700 px-6 pb-10 pt-8 text-white lg:flex lg:w-[46%] lg:flex-col lg:justify-between lg:p-12">
-          <svg aria-hidden className="absolute -right-24 -top-24 size-96 text-white/[0.04]" viewBox="0 0 200 200"><circle cx="100" cy="100" r="98" fill="none" stroke="currentColor" strokeWidth="26" /></svg>
-          <svg aria-hidden className="absolute bottom-0 left-0 h-24 w-full text-white/[0.06] lg:h-40" viewBox="0 0 400 100" preserveAspectRatio="none">
-            <path d="M0 80 L400 60" stroke="currentColor" strokeWidth="3" />
-            <path d="M0 95 L400 72" stroke="currentColor" strokeWidth="3" />
-            {Array.from({ length: 20 }).map((_, i) => <path key={i} d={`M${i * 20 + 5} ${82 - i} l3 14`} stroke="currentColor" strokeWidth="4" />)}
-          </svg>
-          <div className="relative"><Logo light /></div>
-          <div className="relative mt-8 lg:mt-0">
-            <h1 className="text-3xl font-extrabold leading-tight tracking-tight lg:text-5xl">
-              Every journey,<br /><span className="text-saffron-400">one app.</span>
-            </h1>
-            <p className="mt-3 max-w-md text-sm text-brand-100 lg:text-base">A high-fidelity railway booking prototype — unreserved & platform tickets, PNR, running status and a demo wallet, all powered by mock data.</p>
-            <ul className="mt-6 hidden space-y-3 text-sm text-brand-100 lg:block">
-              <li className="flex items-center gap-3"><TrainFront className="size-5 text-saffron-400" /> End-to-end demo booking flow</li>
-              <li className="flex items-center gap-3"><Wallet className="size-5 text-saffron-400" /> Sandbox payments — no real money</li>
-              <li className="flex items-center gap-3"><QrCode className="size-5 text-saffron-400" /> Simulated QR tickets marked DEMO ONLY</li>
-            </ul>
-          </div>
-          <p className="relative mt-6 hidden text-xs text-brand-300 lg:block">Not an official Indian Railways, CRIS, IRCTC or RailOne product.</p>
+      <main className="mx-auto flex min-h-[calc(100dvh-24px)] w-full max-w-xl flex-col px-4 pb-8 pt-5 sm:px-6">
+        <header className="flex justify-center py-5">
+          <Logo />
+        </header>
+
+        <div className="mb-4 text-center">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#172b59]">{title}</h1>
+          <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-slate-600">{subtitle}</p>
+        </div>
+
+        <section className="rounded-[28px] border border-white bg-white/95 p-5 shadow-[0_10px_34px_rgba(27,70,120,0.10)] sm:p-7">
+          {children}
         </section>
-        <section className="-mt-5 flex flex-1 items-start justify-center rounded-t-3xl bg-white px-5 pb-10 pt-8 lg:mt-0 lg:items-center lg:rounded-none">
-          <div className="w-full max-w-md animate-fade-up">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h2>
-            <p className="mb-6 mt-1 text-sm text-slate-500">{subtitle}</p>
-            {children}
-          </div>
-        </section>
-      </div>
+
+        <div className="mt-5 grid grid-cols-3 gap-2 text-center text-[10px] font-semibold text-slate-500 sm:text-xs">
+          <span className="flex flex-col items-center gap-1 rounded-2xl bg-white/70 px-2 py-3 ring-1 ring-sky-100"><TrainFront className="size-5 text-brand-600" />Demo journeys</span>
+          <span className="flex flex-col items-center gap-1 rounded-2xl bg-white/70 px-2 py-3 ring-1 ring-sky-100"><Wallet className="size-5 text-brand-600" />Sandbox wallet</span>
+          <span className="flex flex-col items-center gap-1 rounded-2xl bg-white/70 px-2 py-3 ring-1 ring-sky-100"><QrCode className="size-5 text-brand-600" />Sample tickets</span>
+        </div>
+        <p className="mt-5 text-center text-[11px] leading-relaxed text-slate-500">Independent prototype · Not an official Indian Railways, CRIS, IRCTC or RailOne product.</p>
+      </main>
     </div>
   );
 }

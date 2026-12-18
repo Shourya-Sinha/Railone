@@ -72,13 +72,13 @@ export default function CheckoutPage() {
     if (payment) pay.mutate(payment);
   };
 
-  if (booking.isPending) return (<div><PageHeader title="Checkout" /><Skeleton className="h-40 w-full rounded-2xl" /><Skeleton className="mt-4 h-64 w-full rounded-2xl" /></div>);
-  if (booking.isError || !b) return (<div><PageHeader title="Checkout" /><ErrorState title="Booking not found" message={(booking.error as Error)?.message} /></div>);
+  if (booking.isPending) return (<div><PageHeader title="Make Payment" appearance="brand" /><Skeleton className="h-40 w-full rounded-2xl" /><Skeleton className="mt-4 h-64 w-full rounded-2xl" /></div>);
+  if (booking.isError || !b) return (<div><PageHeader title="Make Payment" appearance="brand" /><ErrorState title="Booking not found" message={(booking.error as Error)?.message} /></div>);
 
   if (b.status !== 'PENDING_PAYMENT') {
     return (
       <div>
-        <PageHeader title="Checkout" />
+<PageHeader title="Make Payment" appearance="brand" />
         <Card className="p-6 text-center">
           {b.status === 'CONFIRMED' ? <CheckCircle2 className="mx-auto size-12 text-emerald-600" /> : <Timer className="mx-auto size-12 text-slate-400" />}
           <h2 className="mt-3 text-lg font-bold">{b.status === 'CONFIRMED' ? 'Already paid' : b.status === 'EXPIRED' ? 'Payment window expired' : 'Booking not payable'}</h2>
@@ -94,7 +94,7 @@ export default function CheckoutPage() {
   const mm = left != null ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
   return (
     <div className="space-y-4">
-      <PageHeader title="Checkout" subtitle="Simulated payment · sandbox only" />
+      <PageHeader title="Make Payment" subtitle="Simulated payment · sandbox only" appearance="brand" />
       <Card className="p-4 md:p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -127,7 +127,7 @@ export default function CheckoutPage() {
       )}
 
       <div className="sticky bottom-20 z-10 md:static">
-        <Button size="lg" variant="saffron" block onClick={submit} loading={pay.isPending} icon={<Lock className="size-4" />} className="shadow-raised md:shadow-none">
+        <Button size="lg" variant="primary" block onClick={submit} loading={pay.isPending} icon={<Lock className="size-4" />} className="shadow-raised md:shadow-none">
           Pay {inr(b.totalPaise)} (simulated)
         </Button>
       </div>
