@@ -63,11 +63,16 @@ describe('TicketCard', () => {
   it('shows the booking time, countdown, route, passenger/fare details, UIN and validity', () => {
     render(<TicketCard b={booking} payment={payment} passengerPhone="9876543210" />);
 
-    expect(screen.getByText('Dynamic preview · countdown')).toBeInTheDocument();
+    expect(screen.getByText('Dynamic preview will close in')).toBeInTheDocument();
+    expect(screen.getByText('RAILWAYONE PRO · DEMO')).toBeInTheDocument();
+    expect(screen.getByText('रेलवेवन प्रो · डेमो')).toBeInTheDocument();
     expect(screen.getByText('05:00')).toBeInTheDocument();
-    expect(screen.getByText('Ticket booking date & time')).toBeInTheDocument();
+    expect(screen.getByText('Ticket Booking Date & Time')).toBeInTheDocument();
     expect(screen.getByText('27 Oct 2026, 21:22')).toBeInTheDocument();
+    expect(screen.getByText(/^R\d{5}$/)).toBeInTheDocument();
+    expect(screen.getByText('Ticket is Non-Transferable')).toBeInTheDocument();
     expect(screen.getByText('Journey Ticket')).toBeInTheDocument();
+    expect(screen.getByText(/^X[2-9A-Z]{9}$/)).toBeInTheDocument();
     expect(screen.getByText('Dewas Junction')).toBeInTheDocument();
     expect(screen.getByText('Bhopal Junction')).toBeInTheDocument();
     expect(screen.getByText('~224 km')).toBeInTheDocument();
@@ -82,13 +87,15 @@ describe('TicketCard', () => {
     expect(screen.getByText('Payment reference')).toBeInTheDocument();
     expect(screen.getByText('DTXNABC123PQRST')).toBeInTheDocument();
     expect(screen.getByText('su***@demoupi')).toBeInTheDocument();
-    expect(screen.getByText('Booking UIN')).toBeInTheDocument();
+    expect(screen.getByText('Persisted booking reference')).toBeInTheDocument();
     expect(screen.getAllByText('DEMO-UTS-ABC12345').length).toBeGreaterThan(0);
     expect(screen.getByText(/Valid from .* until/)).toBeInTheDocument();
     expect(screen.getByText(booking.validityRule)).toBeInTheDocument();
     expect(screen.getByText('DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Sample QR code' })).toBeInTheDocument();
-    expect(screen.getByText('CONFIRMED')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Demo ticket QR code' })).toBeInTheDocument();
+    expect(screen.getByText('ACTIVE')).toBeInTheDocument();
+    expect(screen.getByText('Booking status')).toBeInTheDocument();
+    expect(screen.getAllByText('CONFIRMED').length).toBeGreaterThan(0);
   });
 
   it('expires only the display preview after five minutes and handles absent optional data', () => {
@@ -103,7 +110,7 @@ describe('TicketCard', () => {
 
       expect(screen.getByText('00:00')).toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Preview expired');
-      expect(screen.getByText('CONFIRMED')).toBeInTheDocument();
+      expect(screen.getAllByText('CONFIRMED').length).toBeGreaterThan(0);
     } finally {
       view.unmount();
       vi.useRealTimers();

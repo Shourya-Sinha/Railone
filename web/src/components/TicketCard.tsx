@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { fmtDateTime, fmtDay, inr, METHOD_LABEL, TRAIN_TYPE_LABEL } from '@/lib/format';
 import type { Booking, BookingPayment } from '@/lib/types';
-import { LogoMark } from './Logo';
 import { QRCode } from './QRCode';
 
 function bookingStamp(value: string | Date) {
@@ -15,6 +14,22 @@ function bookingStamp(value: string | Date) {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(value));
+}
+
+const PREVIEW_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const SIDE_DOT_PATTERN: React.CSSProperties = {
+  backgroundImage: 'radial-gradient(circle, rgba(255,255,255,.28) .8px, transparent 1px)',
+  backgroundSize: '7px 7px',
+};
+
+/** Stable display-only codes derived from the persisted booking id, never payment references. */
+function demoPreviewNumbers(bookingId: string) {
+  let seed = 0x811c9dc5;
+  for (const char of bookingId) seed = Math.imul(seed ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  const next = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
+  const ticketNumber = `R${String(10_000 + (next() % 90_000))}`;
+  const previewRef = `X${Array.from({ length: 9 }, () => PREVIEW_CODE_ALPHABET[next() % PREVIEW_CODE_ALPHABET.length]).join('')}`;
+  return { ticketNumber, previewRef };
 }
 
 function Detail({ label, value, mono, wide }: { label: string; value: React.ReactNode; mono?: boolean; wide?: boolean }) {
@@ -37,7 +52,7 @@ function StationValue({ station }: { station: NonNullable<Booking['destination']
   );
 }
 
-function DemoPreviewTimer({ createdAt }: { createdAt: string }) {
+function DemoPreviewTimer({ createdAt, ticketNumber }: { createdAt: string; ticketNumber: string }) {
   const [secondsLeft, setSecondsLeft] = useState(5 * 60);
 
   useEffect(() => {
@@ -50,29 +65,33 @@ function DemoPreviewTimer({ createdAt }: { createdAt: string }) {
 
   const clock = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
   return (
-    <div className="relative z-10 flex min-h-[148px] items-stretch overflow-hidden bg-[#101419] text-white">
-      <div className="flex w-7 shrink-0 items-center justify-center border-r border-white/10 bg-black/20 px-1">
-        <span className="rotate-180 text-[8px] font-extrabold tracking-[0.16em] text-slate-300 [writing-mode:vertical-rl]">RAILWAYONE PRO</span>
+    <div aria-label="Demo ticket preview and countdown" className="relative z-10 flex min-h-[230px] items-stretch overflow-hidden bg-black text-white">
+      <div style={SIDE_DOT_PATTERN} className="flex w-8 shrink-0 items-center justify-center border-r border-dotted border-white/50 px-1">
+        <span className="rotate-180 whitespace-nowrap text-[8px] font-extrabold tracking-[0.15em] text-white [writing-mode:vertical-rl]">RAILWAYONE PRO · DEMO</span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col items-center justify-center px-3 py-3 text-center">
-        <p className="text-[10px] font-bold tracking-wide text-slate-200">{secondsLeft ? 'Dynamic preview · countdown' : 'Preview expired · booking unchanged'}</p>
-        <span className={clsx('mt-0.5 font-mono text-[34px] font-black leading-none tabular-nums tracking-tight', secondsLeft ? 'text-red-500' : 'text-slate-300')} aria-live="polite" aria-label={`Preview ${secondsLeft ? 'time remaining' : 'expired'} ${clock}`}>
+      <div className="flex min-w-0 flex-1 flex-col items-center justify-center px-2 py-4 text-center sm:px-3">
+        <p className="text-[12px] font-bold tracking-wide text-white">{secondsLeft ? 'Dynamic preview will close in' : 'Preview expired · booking unchanged'}</p>
+        <span className={clsx('mt-1 font-mono text-[38px] font-black leading-none tabular-nums tracking-tight', secondsLeft ? 'text-red-500' : 'text-slate-300')} aria-live="polite" aria-label={`Preview ${secondsLeft ? 'time remaining' : 'expired'} ${clock}`}>
           {clock}
         </span>
-        <p className="mt-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-300">Ticket booking date &amp; time</p>
-        <p className="mt-0.5 text-[15px] font-extrabold tabular-nums text-amber-400">{bookingStamp(createdAt)}</p>
-        <p className="mt-1 text-[9px] text-slate-400">Demo preview · non-transferable</p>
-        {secondsLeft === 0 && <p role="status" className="mt-1 text-[9px] font-bold text-amber-300">Preview expired — this is display-only; your booking is unchanged.</p>}
+        <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-300">Ticket Booking Date &amp; Time</p>
+        <p className="mt-0.5 text-[17px] font-extrabold tabular-nums text-amber-300">{bookingStamp(createdAt)}</p>
+        <p className="mt-2 text-[9px] font-bold uppercase tracking-[0.14em] text-white/65">Demo ticket no.</p>
+        <p className="font-mono text-[15px] font-extrabold tracking-[0.2em] text-white">{ticketNumber}</p>
+        <p className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">Ticket is Non-Transferable</p>
+        {secondsLeft === 0 && <p role="status" className="mt-2 text-[9px] font-bold text-amber-300">Preview expired — display only; your booking is unchanged.</p>}
       </div>
-      <div className="flex w-7 shrink-0 items-center justify-center border-l border-white/10 bg-black/20 px-1">
-        <span className="text-[8px] font-extrabold tracking-[0.16em] text-slate-300 [writing-mode:vertical-rl]">DEMO PREVIEW</span>
+      <div style={SIDE_DOT_PATTERN} className="flex w-8 shrink-0 items-center justify-center border-l border-dotted border-white/50 px-1">
+        <span className="whitespace-nowrap text-[8px] font-extrabold tracking-[0.15em] text-white [writing-mode:vertical-rl]">रेलवेवन प्रो · डेमो</span>
       </div>
     </div>
   );
 }
 
 function statusLabel(status: Booking['status']) {
-  return status === 'PENDING_PAYMENT' ? 'PAYMENT PENDING' : status;
+  if (status === 'CONFIRMED') return 'ACTIVE';
+  if (status === 'PENDING_PAYMENT') return 'PAYMENT PENDING';
+  return status;
 }
 
 function passengerSummary(b: Booking) {
@@ -99,34 +118,40 @@ export function TicketCard({ b, payment, passengerPhone }: { b: Booking; payment
   const voided = b.status !== 'CONFIRMED';
   const typeName = isPlatform ? 'Platform Ticket' : 'Journey Ticket';
   const className = isPlatform ? 'PLATFORM' : b.classCode === 'II' ? 'SECOND' : b.classCode;
+  const { ticketNumber, previewRef } = demoPreviewNumbers(b.id);
 
   return (
     <article aria-label={`Demo ticket ${b.bookingRef}`} className="print-area relative mx-auto max-w-md overflow-hidden rounded-[20px] bg-white shadow-raised ring-1 ring-slate-200">
       <div aria-hidden="true" className="h-2 bg-sky-400" />
-      <DemoPreviewTimer createdAt={b.createdAt} />
+      <DemoPreviewTimer createdAt={b.createdAt} ticketNumber={ticketNumber} />
 
       <div className="relative z-10 bg-[#f2f5fa] px-3 py-3 sm:px-4">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center gap-24 overflow-hidden">
           {[0, 1].map((i) => <span key={i} className="-rotate-[25deg] whitespace-nowrap text-4xl font-black tracking-[0.16em] text-red-600/[0.035]">DEMO ONLY · DEMO ONLY</span>)}
         </div>
 
-        <header className="relative z-10 mb-2 flex items-start justify-between gap-2 rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200/80">
-          <div className="flex min-w-0 items-center gap-2">
-            <LogoMark className="size-8 shrink-0 rounded-lg ring-1 ring-brand-100" />
-            <div className="min-w-0">
-              <p className="truncate text-[9px] font-bold uppercase tracking-[0.1em] text-slate-500">{typeName}</p>
-              <p className="truncate font-mono text-[12px] font-extrabold tracking-wide text-[#172b59]">{b.bookingRef}</p>
-            </div>
+        <header className="relative z-10 mb-2 grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-2 rounded-xl bg-white px-2.5 py-2.5 ring-1 ring-slate-200/80 sm:gap-3 sm:px-3">
+          <div className="shrink-0 rounded-lg bg-white p-0.5 ring-1 ring-slate-200">
+            <QRCode value={b.qrPayload ?? `RAILWAYONE-PRO-DEMO|DEMO ONLY — NOT VALID FOR TRAVEL|REF:${b.bookingRef}|VOID`} size={60} label="Demo ticket QR code" void={voided} />
           </div>
-          <span className={clsx(
-            'shrink-0 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider',
-            b.status === 'CONFIRMED' ? 'bg-emerald-100 text-emerald-700' : b.status === 'PENDING_PAYMENT' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700',
-          )}>
-            {statusLabel(b.status)}
-          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[10px] font-extrabold uppercase tracking-[0.1em] text-slate-600">{typeName}</p>
+            <p className="mt-0.5 truncate font-mono text-[15px] font-extrabold tracking-[0.16em] text-[#172b59]">{previewRef}</p>
+            <p className="mt-0.5 text-[8px] font-bold uppercase tracking-[0.12em] text-slate-500">Demo preview ref</p>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <span aria-label={`Booking status: ${b.status}`} className={clsx(
+              'rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider',
+              b.status === 'CONFIRMED' ? 'bg-emerald-100 text-emerald-700' : b.status === 'PENDING_PAYMENT' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700',
+            )}>
+              {statusLabel(b.status)}
+            </span>
+            <span className="text-[8px] font-semibold uppercase tracking-wide text-slate-500">{b.status}</span>
+          </div>
         </header>
 
         <dl className="relative z-10 grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-xl bg-white p-3 ring-1 ring-slate-200/80 sm:gap-x-4 sm:gap-y-3">
+          <Detail label="Booking status" value={b.status} />
           <Detail label={isPlatform ? 'Station' : 'Source'} value={<StationValue station={b.source} />} />
           {!isPlatform && <Detail label="Destination" value={b.destination ? <StationValue station={b.destination} /> : <span className="text-slate-400">—</span>} />}
           {!isPlatform && <Detail label="Distance (est.)" value={b.distanceKm != null ? `~${b.distanceKm} km` : '—'} />}
@@ -145,21 +170,16 @@ export function TicketCard({ b, payment, passengerPhone }: { b: Booking; payment
         </dl>
 
         <div className="relative z-10 mt-2.5 rounded-xl border border-dashed border-brand-200 bg-white/80 px-3 py-2">
-          <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Booking UIN</p>
+          <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Persisted booking reference</p>
           <p className="mt-0.5 break-all font-mono text-[10px] font-semibold tracking-wide text-slate-700">{b.bookingRef}</p>
         </div>
 
-        <div className="relative z-10 mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200/80">
-          <div className="min-w-0 flex-1">
-            <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-500">Validity</p>
-            <p className="mt-0.5 text-[10px] font-semibold leading-snug text-slate-700">{validityText(b)}</p>
-            {b.status === 'CONFIRMED' && b.validityRule && <p className="mt-1 text-[9px] leading-snug text-slate-500">{b.validityRule}</p>}
-            {b.paidAt && <p className="mt-1 text-[9px] text-slate-500">Payment recorded {fmtDateTime(b.paidAt)}</p>}
-            <p className="mt-1 text-[9px] text-slate-500">Sample data · simulated booking record</p>
-          </div>
-          <div className="shrink-0 rounded-lg bg-white p-1 ring-1 ring-slate-200">
-            <QRCode value={b.qrPayload ?? `RAILWAYONE-PRO-DEMO|DEMO ONLY — NOT VALID FOR TRAVEL|REF:${b.bookingRef}|VOID`} size={74} void={voided} />
-          </div>
+        <div className="relative z-10 mt-2.5 rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200/80">
+          <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-500">Validity</p>
+          <p className="mt-0.5 text-[10px] font-semibold leading-snug text-slate-700">{validityText(b)}</p>
+          {b.status === 'CONFIRMED' && b.validityRule && <p className="mt-1 text-[9px] leading-snug text-slate-500">{b.validityRule}</p>}
+          {b.paidAt && <p className="mt-1 text-[9px] text-slate-500">Payment recorded {fmtDateTime(b.paidAt)}</p>}
+          <p className="mt-1 text-[9px] text-slate-500">Sample data · simulated booking record</p>
         </div>
         <p className="relative z-10 mt-2 rounded-lg bg-red-50 px-2 py-1.5 text-center text-[9px] font-extrabold leading-snug tracking-wide text-red-700 ring-1 ring-red-100">DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL</p>
       </div>
