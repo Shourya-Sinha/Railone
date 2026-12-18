@@ -64,7 +64,7 @@ function DemoPreviewTimer({ createdAt, ticketNumber }: { createdAt: string; tick
   return (
     <div style={PREVIEW_DOT_PATTERN} aria-label="Demo ticket preview and countdown" className="relative z-10 flex min-h-[230px] items-stretch overflow-hidden bg-black text-white">
       <div className="flex w-9 shrink-0 items-center justify-center border-r border-dashed border-white/60 px-1">
-        <span className="rotate-180 whitespace-nowrap text-[10px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">INDIAN RAILWAYS</span>
+        <span className="rotate-180 whitespace-nowrap text-[12px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">INDIAN RAILWAYS</span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col items-center justify-center bg-black/10 px-2 py-4 text-center sm:px-3">
         <p className="mb-1 text-[8px] font-bold uppercase tracking-[0.14em] text-white/75">RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL</p>
@@ -80,7 +80,7 @@ function DemoPreviewTimer({ createdAt, ticketNumber }: { createdAt: string; tick
         {secondsLeft === 0 && <p role="status" className="mt-2 text-[9px] font-bold text-amber-300">Preview expired — display only; your booking is unchanged.</p>}
       </div>
       <div className="flex w-9 shrink-0 items-center justify-center border-l border-dashed border-white/60 px-1">
-        <span className="whitespace-nowrap text-[10px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">भारतीय रेल</span>
+        <span className="whitespace-nowrap text-[12px] font-extrabold tracking-[0.12em] text-white [writing-mode:vertical-rl]">भारतीय रेल</span>
       </div>
     </div>
   );
@@ -128,7 +128,7 @@ export function TicketCard({ b }: { b: Booking }) {
         </div>
 
         <section className="relative z-10 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/80">
-          <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-3 py-2.5">
+          <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-2.5 sm:px-5">
             <div className="min-w-0">
               <p className="truncate text-[10px] font-extrabold uppercase tracking-[0.1em] text-slate-600">{typeName}</p>
               <p className="mt-0.5 truncate font-mono text-[15px] font-extrabold tracking-[0.16em] text-[#172b59]">{previewRef}</p>
@@ -136,14 +136,15 @@ export function TicketCard({ b }: { b: Booking }) {
               <p className="mt-1 break-all text-[8px] font-medium leading-snug text-slate-500">Booking reference · {b.bookingRef}</p>
             </div>
             <span aria-label={`Booking status: ${b.status}`} className={clsx(
-              'shrink-0 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider',
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider',
               b.status === 'CONFIRMED' ? 'bg-emerald-100 text-emerald-700' : b.status === 'PENDING_PAYMENT' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700',
             )}>
+              {b.status === 'CONFIRMED' && <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-800" />}
               {statusLabel(b.status)}
             </span>
           </header>
 
-          <div className="px-3 py-3">
+          <div className="px-4 py-3 sm:px-5">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Detail label={isPlatform ? 'Station' : 'Source'} value={<StationValue station={b.source} />} />
               <Detail label="Destination" value={!isPlatform && b.destination ? <StationValue station={b.destination} /> : <span className="text-slate-400">—</span>} />
