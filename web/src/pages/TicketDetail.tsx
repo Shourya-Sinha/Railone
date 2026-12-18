@@ -21,7 +21,7 @@ export default function TicketDetailPage() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isNew = params.get('new') === '1';
 
@@ -38,19 +38,18 @@ export default function TicketDetailPage() {
     },
   });
 
-  if (q.isPending) return (<div><PageHeader title="Demo ticket" /><Skeleton className="mx-auto h-[640px] max-w-md rounded-3xl" /></div>);
-  if (q.isError) return (<div><PageHeader title="Demo ticket" /><ErrorState title="Ticket not found" message={(q.error as Error).message} onRetry={() => void q.refetch()} /></div>);
+  if (q.isPending) return (<div><PageHeader title="Booking Details" appearance="brand" /><Skeleton className="mx-auto h-[640px] max-w-md rounded-3xl" /></div>);
+  if (q.isError) return (<div><PageHeader title="Booking Details" appearance="brand" /><ErrorState title="Ticket not found" message={(q.error as Error).message} onRetry={() => void q.refetch()} /></div>);
   const b = q.data.booking;
   const refund = Math.max(0, b.totalPaise - CLERKAGE_PER_PAX * b.passengers);
 
   return (
     <div>
-      <PageHeader title="Demo ticket" subtitle={b.bookingRef} backTo="/tickets" />
+      <PageHeader title="Booking Details" subtitle={b.bookingRef} backTo="/tickets" appearance="brand" />
       {isNew && b.status === 'CONFIRMED' && (
-        <div className="no-print mb-5 flex flex-col items-center text-center">
-          <span className="flex size-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 animate-pop"><CheckCircle2 className="size-9" /></span>
-          <h2 className="mt-3 text-xl font-extrabold">Demo booking successful</h2>
-          <p className="mt-1 max-w-sm text-sm text-slate-500">A simulated ticket has been generated. Remember: it is <strong className="text-red-600">not valid for travel</strong>.</p>
+        <div className="no-print mb-4 flex items-center gap-3 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 animate-pop"><CheckCircle2 className="size-6" /></span>
+          <span className="min-w-0"><h2 className="font-extrabold text-slate-900">Demo booking successful</h2><p className="mt-0.5 text-xs text-slate-600">Thank you, {user?.name.split(/\s+/)[0] ?? 'traveller'}. Your simulated preview is ready; it is <strong className="text-red-600">not valid for travel</strong>.</p></span>
         </div>
       )}
       {b.status === 'PENDING_PAYMENT' && (

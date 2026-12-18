@@ -20,7 +20,7 @@ export default defineConfig({
         name: 'RailwayOne Pro (Demo)',
         short_name: 'RailwayOne',
         description: 'An original railway booking prototype with simulated tickets. Demo only — not valid for travel.',
-        theme_color: '#0B3A8C',
+        theme_color: '#086BFF',
         background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',

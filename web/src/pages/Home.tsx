@@ -3,8 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
-  ArrowDownUp, ArrowRight, Bell, CalendarDays, ChevronRight, CreditCard, DoorOpen, FileSearch, HelpCircle, History,
-  LifeBuoy, MessageSquare, Plus, Radio, Search, ShieldAlert, Smartphone, Ticket, TrainFront, Wallet, Zap,
+  ArrowDownUp, ArrowRight, Bell, CalendarDays, ChevronRight, CreditCard, FileSearch, HelpCircle, History,
+  LifeBuoy, MessageSquare, Plus, Radio, Search, ShieldAlert, Smartphone, Ticket, TrainFront, Utensils, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
@@ -33,12 +33,12 @@ const PLANNERS: { to: string; label: string; scene: Scene }[] = [
 const OFFERINGS = [
   { to: '/reserved', label: 'Search Trains', icon: Search, tone: 'bg-rose-50 text-rose-400' },
   { to: '/pnr', label: 'PNR Status', icon: FileSearch, tone: 'bg-emerald-50 text-emerald-700' },
-  { to: '/platform', label: 'Platform Ticket', icon: TrainFront, tone: 'bg-sky-50 text-sky-700' },
+  { to: '/running-status', label: 'Coach Position', icon: TrainFront, tone: 'bg-sky-50 text-blue-700' },
   { to: '/running-status', label: 'Track Your Train', icon: Radio, tone: 'bg-amber-50 text-amber-500' },
-  { to: '/unreserved', label: 'Unreserved Ticket', icon: DoorOpen, tone: 'bg-violet-100 text-violet-700' },
-  { to: '/tickets', label: 'My Bookings', icon: Ticket, tone: 'bg-slate-100 text-slate-700' },
-  { to: '/history', label: 'File Refund', icon: History, tone: 'bg-rose-50 text-rose-500' },
-  { to: '/help', label: 'Help & Support', icon: LifeBuoy, tone: 'bg-indigo-100 text-indigo-700' },
+  { to: '/help#contact', label: 'Order Food', icon: Utensils, tone: 'bg-violet-100 text-violet-700' },
+  { to: '/history', label: 'File Refund', icon: History, tone: 'bg-slate-100 text-slate-700' },
+  { to: '/help#contact', label: 'Rail Madad', icon: LifeBuoy, tone: 'bg-rose-50 text-rose-500' },
+  { to: '/help#contact', label: 'Travel Feedback', icon: MessageSquare, tone: 'bg-emerald-100 text-emerald-700' },
 ];
 
 const KNOWLEDGE = [
@@ -247,15 +247,6 @@ export function HomePage() {
             ))}
           </div>
         </section>
-
-        <Link to="/help" className="flex items-center gap-3 rounded-[22px] border border-emerald-100 bg-gradient-to-r from-emerald-50 to-green-50 p-3.5 shadow-sm transition hover:shadow-card">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-sm"><Zap className="size-6 fill-current" /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-extrabold text-[#18315d]">Explore demo travel tips</span>
-            <span className="mt-0.5 block text-[12px] leading-snug text-slate-600">Try sample routes and learn how bookings work</span>
-          </span>
-          <span className="shrink-0 text-[12px] font-semibold text-brand-700">Know more <ChevronRight className="inline size-4" /></span>
-        </Link>
 
         <section aria-labelledby="offerings">
           <h2 id="offerings" className="mb-4 text-[21px] font-extrabold tracking-tight text-[#182c5d]">More Offerings</h2>

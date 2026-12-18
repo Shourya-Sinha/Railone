@@ -49,6 +49,16 @@ describe('calculateUnreservedFare', () => {
     expect(s.perAdultPaise).toBe((120 + 30) * 100);
   });
 
+  it('keeps local Express journeys at Ordinary fare and starts longer Express trips at ₹30', () => {
+    const ordinaryLocal = calculateUnreservedFare({ distanceKm: 25, trainType: 'ORDINARY', adults: 1, children: 0 });
+    const expressLocal = calculateUnreservedFare({ distanceKm: 25, trainType: 'EXPRESS', adults: 1, children: 0 });
+    const expressBeyondLocal = calculateUnreservedFare({ distanceKm: 26, trainType: 'EXPRESS', adults: 1, children: 0 });
+    expect(expressLocal.perAdultPaise).toBe(ordinaryLocal.perAdultPaise);
+    expect(expressLocal.perAdultPaise).toBe(1000);
+    expect(expressLocal.surchargeRupees).toBe(0);
+    expect(expressBeyondLocal.perAdultPaise).toBe(3000);
+  });
+
   it('charges children half the base fare (rounded up to ₹5) plus full surcharge', () => {
     const q = calculateUnreservedFare({ distanceKm: 570, trainType: 'EXPRESS', adults: 2, children: 1 });
     expect(q.perChildPaise).toBe((60 + 15) * 100);

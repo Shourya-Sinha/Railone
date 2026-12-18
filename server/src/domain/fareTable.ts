@@ -6,12 +6,14 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 export const DEMO_FARE_TABLE = {
-  version: 'DEMO-FARE-2026.1',
+  version: 'DEMO-FARE-2026.2',
   label: 'RailwayOne Pro demo fare dataset',
   disclaimer: 'Illustrative demo fares only. Not official Indian Railways fares.',
   currency: 'INR',
   roundToRupees: 5,
   minimumFareRupees: 10,
+  /** Short local Mail/Express journeys match Ordinary fares through this distance. */
+  localExpressOrdinaryFareUpToKm: 25,
   /** Second class (II) ordinary base fare by distance slab. */
   secondClassOrdinarySlabs: [
     { upToKm: 10, fare: 10 },
@@ -33,7 +35,7 @@ export const DEMO_FARE_TABLE = {
     { upToKm: 3000, fare: 400 },
   ],
   beyondLastSlabPer100KmRupees: 12,
-  /** Flat per-passenger surcharge by train type (Superfast includes the express element). */
+  /** Per-passenger type surcharge. Express surcharge is waived for local trips up to the threshold above. */
   trainTypeSurchargeRupees: { ORDINARY: 0, EXPRESS: 15, SUPERFAST: 30 },
   trainTypes: [
     { code: 'ORDINARY', label: 'Ordinary / Passenger / MEMU' },

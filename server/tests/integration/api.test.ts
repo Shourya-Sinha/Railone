@@ -128,8 +128,11 @@ d('RailwayOne Pro API', () => {
 
     it('books, simulates payment, issues a DEMO ticket, and cancels with refund', async () => {
       const a = await register('flow');
-      const body = { from: 'PNBE', to: 'HWH', journeyDate: istToday(), trainType: 'EXPRESS', adults: 2, children: 1 };
+      const localExpress = await a.post('/api/fares/quote').set(H).send({ type: 'UNRESERVED', from: 'BKG', to: 'PNBE', journeyDate: istToday(), trainType: 'EXPRESS', adults: 1, children: 0 });
+      expect(localExpress.status).toBe(200);
+      expect(localExpress.body.quote.perAdultPaise).toBe(1000);
 
+      const body = { from: 'PNBE', to: 'HWH', journeyDate: istToday(), trainType: 'EXPRESS', adults: 2, children: 1 };
       const quote = await a.post('/api/fares/quote').set(H).send({ type: 'UNRESERVED', ...body });
       expect(quote.status).toBe(200);
 

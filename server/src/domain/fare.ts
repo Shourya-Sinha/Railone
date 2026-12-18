@@ -61,7 +61,8 @@ export function calculateUnreservedFare(input: {
   if (!(trainType in T.trainTypeSurchargeRupees)) throw new FareInputError('Unknown train type');
 
   const base = baseFareForDistance(distanceKm);
-  const surcharge = T.trainTypeSurchargeRupees[trainType];
+  const isLocalExpress = trainType === 'EXPRESS' && distanceKm <= T.localExpressOrdinaryFareUpToKm;
+  const surcharge = isLocalExpress ? T.trainTypeSurchargeRupees.ORDINARY : T.trainTypeSurchargeRupees[trainType];
   const step = T.roundToRupees;
 
   const perAdult = Math.max(T.minimumFareRupees, roundUpTo(base + surcharge, step));

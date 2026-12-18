@@ -3,23 +3,22 @@ import { DEMO_STATE, pickStation } from './fixtures';
 
 test.use({ storageState: DEMO_STATE });
 
-test('unreserved: search → train → passengers → review → simulated UPI payment → DEMO ticket → cancel', async ({ page }) => {
+test('unreserved: journey → train type → passengers → review → simulated UPI payment → DEMO ticket → cancel', async ({ page }) => {
   await page.goto('/unreserved');
   await expect(page.getByRole('heading', { name: /unreserved/i })).toBeVisible();
 
   // Validation: cannot continue without stations
-  await page.getByRole('button', { name: 'Find trains on this route' }).click();
+  await page.getByRole('button', { name: 'Proceed to book' }).click();
   await expect(page.getByText('Select a departure station')).toBeVisible();
 
   await pickStation(page, 'From', 'PNBE');
   await pickStation(page, 'To', 'ARA');
-  await page.getByRole('button', { name: 'Find trains on this route' }).click();
+  await page.getByRole('button', { name: 'Proceed to book' }).click();
 
-  // Mock train list
-  await expect(page.getByText('Mock schedule', { exact: true })).toBeVisible();
-  const trains = page.getByRole('radiogroup', { name: 'Select a train' }).getByRole('radio');
-  await trains.first().click();
-  await page.getByRole('button', { name: /^Continue with/ }).click();
+  // Unreserved bookings select a category, not a specific train/service.
+  await expect(page.getByRole('radiogroup', { name: 'Train type' })).toBeVisible();
+  await expect(page.getByText('No individual train selected')).toBeVisible();
+  await page.getByRole('radio', { name: /Ordinary/ }).click();
 
   // Passengers: invalid combo is blocked, then fixed
   await page.getByRole('button', { name: 'Decrease Adult' }).click();

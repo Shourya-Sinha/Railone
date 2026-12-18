@@ -84,14 +84,14 @@ The dataset comes from `server/data/stations.sample.json` and is seeded into the
 ## Fares
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/fares/table` | – | `{ fareTable }`: the full **DEMO-FARE-2026.1** slab table, surcharges, rules and disclaimer |
+| GET | `/fares/table` | – | `{ fareTable }`: the full **DEMO-FARE-2026.2** slab table, surcharges, rules and disclaimer |
 | POST | `/fares/quote` | ✓ | Unreserved: `{ type:"UNRESERVED", from, to, journeyDate, trainType, adults, children }`. Platform: `{ type:"PLATFORM", station, persons }`. Returns `{ quote }`. |
 
 `quote` = `{ fareTableVersion, disclaimer, distanceKm?, trainType?, classCode, baseAdultRupees?, surchargeRupees?, perAdultPaise, perChildPaise, adults, children, lines[{label,quantity,unitPaise,amountPaise}], totalPaise }`
 
 Rules (enforced on the server; the client only mirrors them):
-- Adult fare = max(₹10, ceil5(slab base + surcharge)). Surcharges: Ordinary ₹0, Express ₹15, Superfast ₹30.
-- Child fare = ceil5(base × 0.5) + surcharge.
+- Adult fare = max(₹10, ceil5(slab base + applicable surcharge)). Ordinary surcharge: ₹0. Express: ₹15, waived for local journeys up to 25 km so those fares match Ordinary (₹10); beyond 25 km, Mail/Express starts at ₹30. Superfast surcharge: ₹30.
+- Child fare = ceil5(base × 0.5) + applicable surcharge.
 - 1–4 passengers per ticket, with at least one adult. Unreserved journeys are for today or tomorrow (IST) only.
 - Platform tickets cost ₹10 per person (max 4), are valid for 2 hours, and can't be cancelled.
 - Distance is a demo approximation: great-circle distance × 1.22.
@@ -99,7 +99,7 @@ Rules (enforced on the server; the client only mirrors them):
 ## Mock journey data (auth required)
 | Method | Path | Description |
 |---|---|---|
-| GET | `/trains/search?from=PNBE&to=HWH&date=2026-10-22&mode=unreserved\|reserved` | `{ mock:true, notice, from, to, date, distanceKm, via[], trains[] }`. Trains are generated deterministically for each route. Reserved mode adds `classes[{code,label,fareRupees,availability}]`. |
+| GET | `/trains/search?from=PNBE&to=HWH&date=2026-10-22&mode=unreserved\|reserved` | `{ mock:true, notice, from, to, date, distanceKm, via[], trains[] }`. Trains are generated deterministically for route exploration; the unreserved booking UI does not use this endpoint or select an individual service. Reserved mode adds `classes[{code,label,fareRupees,availability}]`. |
 | GET | `/trains/:number/running-status?from=&to=` | `{ status, notice }`: simulated live position (5-digit train number) |
 | GET | `/pnr/samples` | `{ samples: string[] }` |
 | GET | `/pnr/:pnr` | `{ status, notice }`: simulated PNR status. Sample PNRs: `2451837690`, `4120985563`, `8347201196`. PNRs starting with 0 or 9 return `404`. |
@@ -107,7 +107,7 @@ Rules (enforced on the server; the client only mirrors them):
 ## Bookings (auth required, scoped to the current user)
 | Method | Path | Body / query | Response |
 |---|---|---|---|
-| POST | `/bookings/unreserved` | `{ from, to, journeyDate, trainType, trainNumber?, adults, children }` | `201 { booking }` with status `PENDING_PAYMENT` (15-minute hold) |
+| POST | `/bookings/unreserved` | `{ from, to, journeyDate, trainType, trainNumber?, adults, children }` | `201 { booking }` with status `PENDING_PAYMENT` (15-minute hold). `trainNumber` is optional; the current unreserved flow leaves it unset and applies the selected train-type fare to the route. |
 | POST | `/bookings/platform` | `{ station, persons }` | `201 { booking }` |
 | GET | `/bookings?scope=all\|active\|past&status=&type=&page=&pageSize=` | – | `{ bookings, meta }` |
 | GET | `/bookings/:id` | – | `{ booking }` |
