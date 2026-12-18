@@ -51,6 +51,9 @@ test('unreserved: journey → train type → passengers → review → simulated
   await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
   await expect(page.getByText('DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL')).toBeVisible();
   await expect(page.getByText('Dynamic preview will close in')).toBeVisible();
+  await expect(page.getByText('INDIAN RAILWAY')).toBeVisible();
+  await expect(page.getByText('भारतीय रेल')).toBeVisible();
+  await expect(page.getByText('RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL')).toBeVisible();
   await expect(page.getByText('Ticket Booking Date & Time')).toBeVisible();
   await expect(page.getByText(/^R\d{5}$/)).toBeVisible();
   await expect(page.getByText('Ticket is Non-Transferable')).toBeVisible();
