@@ -50,15 +50,19 @@ test('unreserved: journey → train type → passengers → review → simulated
   await expect(page.getByText(/^Thank you,/)).toBeVisible();
   await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
   await expect(page.getByText('DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL')).toBeVisible();
-  await expect(page.getByText('Dynamic preview · countdown')).toBeVisible();
-  await expect(page.getByText('Ticket booking date & time')).toBeVisible();
+  await expect(page.getByText('Dynamic preview will close in')).toBeVisible();
+  await expect(page.getByText('Ticket Booking Date & Time')).toBeVisible();
+  await expect(page.getByText(/^R\d{5}$/)).toBeVisible();
+  await expect(page.getByText('Ticket is Non-Transferable')).toBeVisible();
   await expect(page.getByText('Registered passenger mobile')).toBeVisible();
   await expect(page.getByText('Payment reference')).toBeVisible();
   await expect(page.getByText(/^DTXN/)).toBeVisible();
-  await expect(page.getByText('Booking UIN')).toBeVisible();
-  await expect(page.getByText('CONFIRMED', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^X[2-9A-Z]{9}$/)).toBeVisible();
+  await expect(page.getByText('Persisted booking reference')).toBeVisible();
+  await expect(page.getByText('ACTIVE', { exact: true })).toBeVisible();
+  await expect(page.getByText('CONFIRMED', { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/DEMO-UTS-/).filter({ visible: true }).first()).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Sample QR code' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Demo ticket QR code' })).toBeVisible();
 
   // Cancellation simulation with refund preview
   await page.getByRole('button', { name: /Cancel ticket \(simulation\)/ }).click();
