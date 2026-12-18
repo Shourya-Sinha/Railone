@@ -10,6 +10,7 @@ export interface FareLine {
 export interface FareQuote {
   fareTableVersion: string;
   disclaimer: string;
+  fareNote?: string;
   distanceKm?: number;
   trainType?: TrainTypeCode;
   classCode: string;
@@ -49,20 +50,35 @@ export function assertPassengers(adults: number, children: number) {
   if (adults < 1) throw new FareInputError('Children must travel with at least one adult');
 }
 
-/** Server-side unreserved (UTS-style) fare calculation using the DEMO fare table. */
-export function calculateUnreservedFare(input: {
+type UnreservedFareInput = {
   distanceKm: number;
   trainType: TrainTypeCode;
   adults: number;
   children: number;
-}): FareQuote {
+};
+
+type FareInputsOverride = {
+  baseFareRupees: number;
+  surchargeRupees: number;
+  fareNote?: string;
+};
+
+const BKG_SHORT_ROUTE_DESTINATIONS = new Set<string>(T.bkgShortRouteFareOverrides.destinations);
+
+function calculateUnreservedFareWithInputs(input: UnreservedFareInput, override?: FareInputsOverride): FareQuote {
   const { distanceKm, trainType, adults, children } = input;
   assertPassengers(adults, children);
   if (!(trainType in T.trainTypeSurchargeRupees)) throw new FareInputError('Unknown train type');
 
-  const base = baseFareForDistance(distanceKm);
-  const isLocalExpress = trainType === 'EXPRESS' && distanceKm <= T.localExpressOrdinaryFareUpToKm;
-  const surcharge = isLocalExpress ? T.trainTypeSurchargeRupees.ORDINARY : T.trainTypeSurchargeRupees[trainType];
+  // Validate the demo distance even when a route-specific fare input is used.
+  const distanceBase = baseFareForDistance(distanceKm);
+  const isLocalExpress = !override && trainType === 'EXPRESS' && distanceKm <= T.localExpressOrdinaryFareUpToKm;
+  const base = override?.baseFareRupees ?? distanceBase;
+  const surcharge = override
+    ? override.surchargeRupees
+    : isLocalExpress
+      ? T.trainTypeSurchargeRupees.ORDINARY
+      : T.trainTypeSurchargeRupees[trainType];
   const step = T.roundToRupees;
 
   const perAdult = Math.max(T.minimumFareRupees, roundUpTo(base + surcharge, step));
@@ -75,6 +91,7 @@ export function calculateUnreservedFare(input: {
   return {
     fareTableVersion: T.version,
     disclaimer: T.disclaimer,
+    ...(override?.fareNote ? { fareNote: override.fareNote } : {}),
     distanceKm,
     trainType,
     classCode: 'II',
@@ -87,6 +104,34 @@ export function calculateUnreservedFare(input: {
     lines,
     totalPaise: lines.reduce((s, l) => s + l.amountPaise, 0),
   };
+}
+
+/** Server-side unreserved (UTS-style) fare calculation using the DEMO fare table. */
+export function calculateUnreservedFare(input: UnreservedFareInput): FareQuote {
+  return calculateUnreservedFareWithInputs(input);
+}
+
+/**
+ * Calculate an unreserved Second Class estimate for a station pair. Selected
+ * BKG short routes use table-based minimum-fare inputs; all other routes retain
+ * the generic demo distance-slab calculation.
+ */
+export function calculateUnreservedFareForRoute(
+  input: UnreservedFareInput & { fromCode: string; toCode: string },
+): FareQuote {
+  const config = T.bkgShortRouteFareOverrides;
+  const from = input.fromCode.trim().toUpperCase();
+  const to = input.toCode.trim().toUpperCase();
+  const isBkgShortRoute =
+    (from === config.origin && BKG_SHORT_ROUTE_DESTINATIONS.has(to)) ||
+    (to === config.origin && BKG_SHORT_ROUTE_DESTINATIONS.has(from));
+
+  if (!isBkgShortRoute) return calculateUnreservedFare(input);
+
+  return calculateUnreservedFareWithInputs(input, {
+    ...config.byTrainType[input.trainType],
+    fareNote: config.note,
+  });
 }
 
 export function calculatePlatformFare(persons: number): FareQuote {

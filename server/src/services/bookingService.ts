@@ -5,7 +5,7 @@ import { AppError, invalidJourney, notFound } from '../lib/errors.js';
 import { demoBookingRef, demoTxnRef } from '../lib/ids.js';
 import { endOfIstDay, fromDbDate, istDateString, toDbDate } from '../lib/time.js';
 import { formatINR } from '../lib/money.js';
-import { calculatePlatformFare, calculateRefund, calculateUnreservedFare } from '../domain/fare.js';
+import { calculatePlatformFare, calculateRefund, calculateUnreservedFareForRoute } from '../domain/fare.js';
 import { DEMO_FARE_TABLE } from '../domain/fareTable.js';
 import { demoRailDistanceKm } from '../domain/geo.js';
 import { validateUnreservedJourney } from '../domain/journey.js';
@@ -105,7 +105,14 @@ export async function quoteUnreserved(input: { from: string; to: string; journey
   });
   if (issues.length) throw invalidJourney(issues[0]!.message, { fields: issues });
   const distanceKm = demoRailDistanceKm(source!, destination!);
-  const quote = calculateUnreservedFare({ distanceKm, trainType: input.trainType, adults: input.adults, children: input.children });
+  const quote = calculateUnreservedFareForRoute({
+    fromCode: source!.code,
+    toCode: destination!.code,
+    distanceKm,
+    trainType: input.trainType,
+    adults: input.adults,
+    children: input.children,
+  });
   return { source: source!, destination: destination!, distanceKm, quote };
 }
 

@@ -6,9 +6,9 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 export const DEMO_FARE_TABLE = {
-  version: 'DEMO-FARE-2026.2',
+  version: 'DEMO-FARE-2026.3',
   label: 'RailwayOne Pro demo fare dataset',
-  disclaimer: 'Illustrative demo fares only. Not official Indian Railways fares.',
+  disclaimer: 'Illustrative demo fares only; not official Indian Railways fares or live RailOne quotes.',
   currency: 'INR',
   roundToRupees: 5,
   minimumFareRupees: 10,
@@ -35,13 +35,27 @@ export const DEMO_FARE_TABLE = {
     { upToKm: 3000, fare: 400 },
   ],
   beyondLastSlabPer100KmRupees: 12,
-  /** Per-passenger type surcharge. Express surcharge is waived for local trips up to the threshold above. */
+  /** Generic demo category amounts. Selected BKG route inputs below override these values. */
   trainTypeSurchargeRupees: { ORDINARY: 0, EXPRESS: 15, SUPERFAST: 30 },
   trainTypes: [
     { code: 'ORDINARY', label: 'Ordinary / Passenger / MEMU' },
     { code: 'EXPRESS', label: 'Mail / Express' },
     { code: 'SUPERFAST', label: 'Superfast' },
   ],
+  /**
+   * Table-based minimum-fare estimates for selected short BKG links, unreserved II only.
+   * These inputs are not route-specific live RailOne quotes.
+   */
+  bkgShortRouteFareOverrides: {
+    origin: 'BKG',
+    destinations: ['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP'],
+    byTrainType: {
+      ORDINARY: { baseFareRupees: 10, surchargeRupees: 0 },
+      EXPRESS: { baseFareRupees: 31, surchargeRupees: 0 },
+      SUPERFAST: { baseFareRupees: 31, surchargeRupees: 15 },
+    },
+    note: 'Short-route estimates based on Railway Board Commercial Circular 24/2025 (effective 26 Dec 2025); not live RailOne or train-specific fares, and no digital-booking discount is modeled.',
+  },
   passengerCategories: [
     { code: 'ADULT', label: 'Adult', description: '12 years and above', baseFareFactor: 1 },
     { code: 'CHILD', label: 'Child', description: '5 to 11 years (half base fare)', baseFareFactor: 0.5 },

@@ -84,19 +84,20 @@ The dataset comes from `server/data/stations.sample.json` and is seeded into the
 ## Fares
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/fares/table` | – | `{ fareTable }`: the prototype's **DEMO-FARE-2026.2** slab table, category amounts, rules and disclaimer |
+| GET | `/fares/table` | – | `{ fareTable }`: the prototype's **DEMO-FARE-2026.3** slab table, selected BKG short-route inputs, rules and disclaimer |
 | POST | `/fares/quote` | ✓ | Unreserved: `{ type:"UNRESERVED", from, to, journeyDate, trainType, adults, children }`. Platform: `{ type:"PLATFORM", station, persons }`. Returns `{ quote }`. |
 
-`quote` = `{ fareTableVersion, disclaimer, distanceKm?, trainType?, classCode, baseAdultRupees?, surchargeRupees?, perAdultPaise, perChildPaise, adults, children, lines[{label,quantity,unitPaise,amountPaise}], totalPaise }`
+`quote` = `{ fareTableVersion, disclaimer, fareNote?, distanceKm?, trainType?, classCode, baseAdultRupees?, surchargeRupees?, perAdultPaise, perChildPaise, adults, children, lines[{label,quantity,unitPaise,amountPaise}], totalPaise }`
 
-**Important:** `DEMO-FARE-2026.2` is a legacy illustrative model, not an official Railway Board table. Its distance slabs, ₹15 Mail/Express amount (waived by current code at estimates ≤25 km), and ₹30 Superfast amount are unverified assumptions. Do not rely on returned amounts for travel. The Ministry of Railways' release for the 26 Dec 2025 fare revision describes change rules but not the complete revised fare table ([PIB release](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2208532&reg=3&lang=2)); authoritative complete fares were not available in the reviewed material.
+**Important:** `DEMO-FARE-2026.3` remains a demo estimate, not an official or live RailOne quote. For unreserved Second Class (`II`) on BKG–PNC, RJPB, PNBE, DNR, FUT and BKP (either direction), it uses per-adult short-route estimates of ₹10 Ordinary, ₹35 Mail/Express and ₹50 Superfast. These are derived from the minimum fares and rounding/supplementary-charge rules in Railway Board Commercial Circular 24/2025, effective 26 Dec 2025 ([official circular](https://indianrailways.gov.in/railwayboard/uploads/directorate/traffic_comm/Comm_Cir_2025/CC_24_2025.pdf); [PIB release](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2208532&reg=3&lang=2)). The estimates assume each listed journey remains within the applicable minimum-fare band; route mileage sources vary and no live RailOne quote or digital-booking discount has been verified or modeled. `fareNote` on those quotes repeats this limitation.
 
 Current prototype behavior (not official rules):
-- Adult fare = max(₹10, ceil5(slab base + applied category amount)). Ordinary amount: ₹0. Mail/Express amount: ₹15, or ₹0 when the estimate is ≤25 km. Superfast amount: ₹30.
-- Child fare = max(₹5, ceil5(base × 0.5) + applied category amount).
+- For the six BKG links above, adult fare inputs are ₹10 Ordinary, ₹31 Mail/Express basic fare (rounded up to ₹35), or ₹31 Mail/Express basic fare plus ₹15 Superfast surcharge (rounded up to ₹50). This bypasses the legacy ≤25 km Mail/Express waiver for those specified links only.
+- Other station pairs retain the illustrative distance-slab model: adult fare = max(₹10, ceil5(slab base + applied category amount)); category amounts are ₹0 Ordinary, ₹15 Mail/Express (waived at estimates ≤25 km), and ₹30 Superfast.
+- Child fare follows the prototype rule: max(₹5, ceil5(base × 0.5) + applied category amount). It is not a verified RailOne fare rule.
 - 1–4 passengers per ticket, with at least one adult. Unreserved journeys are for today or tomorrow (IST).
 - Platform tickets cost ₹10 per person (max 4), are valid for 2 hours, and can't be cancelled.
-- `distanceKm` is a coordinate-derived demo estimate: great-circle distance × 1.22 with a 5 km minimum. It is not rail-route or chargeable distance. The official Danapur page identifies a system map dated 18 Jun 2026, but verified mileposts were not available in the reviewed material ([ECR page](https://ecr.indianrailways.gov.in/view_section.jsp?lang=0&id=0%2C6%2C335)). No fare/distance code or test expectations have been changed without authoritative fare and route-distance data.
+- `distanceKm` is a coordinate-derived demo estimate: great-circle distance × 1.22 with a 5 km minimum. It is not rail-route or chargeable distance; the BKG short-route fare override does not use it to select the fare band.
 
 ## Mock journey data (auth required)
 | Method | Path | Description |

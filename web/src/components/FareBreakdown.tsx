@@ -14,7 +14,7 @@ export function FareBreakdown({ quote, compact }: { quote: FareQuote; compact?: 
         ))}
         {!compact && quote.baseAdultRupees != null && (
           <div className="flex justify-between gap-3 text-xs text-slate-500">
-            <dt>Illustrative base ₹{quote.baseAdultRupees} + prototype category amount ₹{quote.surchargeRupees}</dt>
+            <dt>Demo base ₹{quote.baseAdultRupees} + category charge ₹{quote.surchargeRupees}</dt>
           </div>
         )}
         <div className="flex justify-between gap-3 border-t border-dashed border-slate-200 pt-2.5">
@@ -22,6 +22,7 @@ export function FareBreakdown({ quote, compact }: { quote: FareQuote; compact?: 
           <dd className="text-lg font-extrabold tabular-nums text-brand-900">{inr(quote.totalPaise)}</dd>
         </div>
       </dl>
+      {quote.fareNote && <p className="mt-2 text-[11px] leading-snug text-slate-500">{quote.fareNote}</p>}
       <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-slate-500">
         <Info className="mt-px size-3.5 shrink-0" aria-hidden />
         Calculated on the server from {quote.fareTableVersion}. {quote.disclaimer}
