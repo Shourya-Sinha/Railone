@@ -64,8 +64,14 @@ describe('TicketCard', () => {
     render(<TicketCard b={booking} payment={payment} passengerPhone="9876543210" />);
 
     expect(screen.getByText('Dynamic preview will close in')).toBeInTheDocument();
-    expect(screen.getByText('RAILWAYONE PRO · DEMO')).toBeInTheDocument();
-    expect(screen.getByText('रेलवेवन प्रो · डेमो')).toBeInTheDocument();
+    const preview = screen.getByLabelText('Demo ticket preview and countdown');
+    expect(preview).toHaveClass('bg-black');
+    expect((preview as HTMLDivElement).style.backgroundImage).toContain('radial-gradient');
+    expect(screen.getByText('भारतीय रेल')).toBeInTheDocument();
+    expect(screen.getByText('INDIAN RAILWAY')).toBeInTheDocument();
+    expect(screen.getByText('भारतीय रेल').parentElement).toHaveClass('border-r', 'border-dashed');
+    expect(screen.getByText('INDIAN RAILWAY').parentElement).toHaveClass('border-l', 'border-dashed');
+    expect(screen.getByText('RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL')).toBeInTheDocument();
     expect(screen.getByText('05:00')).toBeInTheDocument();
     expect(screen.getByText('Ticket Booking Date & Time')).toBeInTheDocument();
     expect(screen.getByText('27 Oct 2026, 21:22')).toBeInTheDocument();

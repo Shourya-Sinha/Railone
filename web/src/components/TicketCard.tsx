@@ -17,9 +17,9 @@ function bookingStamp(value: string | Date) {
 }
 
 const PREVIEW_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const SIDE_DOT_PATTERN: React.CSSProperties = {
-  backgroundImage: 'radial-gradient(circle, rgba(255,255,255,.28) .8px, transparent 1px)',
-  backgroundSize: '7px 7px',
+const PREVIEW_DOT_PATTERN: React.CSSProperties = {
+  backgroundImage: 'radial-gradient(circle, rgba(255,255,255,.18) .65px, transparent 1px)',
+  backgroundSize: '9px 9px',
 };
 
 /** Stable display-only codes derived from the persisted booking id, never payment references. */
@@ -65,11 +65,12 @@ function DemoPreviewTimer({ createdAt, ticketNumber }: { createdAt: string; tick
 
   const clock = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
   return (
-    <div aria-label="Demo ticket preview and countdown" className="relative z-10 flex min-h-[230px] items-stretch overflow-hidden bg-black text-white">
-      <div style={SIDE_DOT_PATTERN} className="flex w-8 shrink-0 items-center justify-center border-r border-dotted border-white/50 px-1">
-        <span className="rotate-180 whitespace-nowrap text-[8px] font-extrabold tracking-[0.15em] text-white [writing-mode:vertical-rl]">RAILWAYONE PRO · DEMO</span>
+    <div style={PREVIEW_DOT_PATTERN} aria-label="Demo ticket preview and countdown" className="relative z-10 flex min-h-[230px] items-stretch overflow-hidden bg-black text-white">
+      <div className="flex w-8 shrink-0 items-center justify-center border-r border-dashed border-white/60 px-1">
+        <span className="rotate-180 whitespace-nowrap text-[8px] font-extrabold tracking-[0.15em] text-white [writing-mode:vertical-rl]">भारतीय रेल</span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col items-center justify-center px-2 py-4 text-center sm:px-3">
+      <div className="flex min-w-0 flex-1 flex-col items-center justify-center bg-black/10 px-2 py-4 text-center sm:px-3">
+        <p className="mb-1 text-[8px] font-bold uppercase tracking-[0.14em] text-white/75">RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL</p>
         <p className="text-[12px] font-bold tracking-wide text-white">{secondsLeft ? 'Dynamic preview will close in' : 'Preview expired · booking unchanged'}</p>
         <span className={clsx('mt-1 font-mono text-[38px] font-black leading-none tabular-nums tracking-tight', secondsLeft ? 'text-red-500' : 'text-slate-300')} aria-live="polite" aria-label={`Preview ${secondsLeft ? 'time remaining' : 'expired'} ${clock}`}>
           {clock}
@@ -81,8 +82,8 @@ function DemoPreviewTimer({ createdAt, ticketNumber }: { createdAt: string; tick
         <p className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">Ticket is Non-Transferable</p>
         {secondsLeft === 0 && <p role="status" className="mt-2 text-[9px] font-bold text-amber-300">Preview expired — display only; your booking is unchanged.</p>}
       </div>
-      <div style={SIDE_DOT_PATTERN} className="flex w-8 shrink-0 items-center justify-center border-l border-dotted border-white/50 px-1">
-        <span className="whitespace-nowrap text-[8px] font-extrabold tracking-[0.15em] text-white [writing-mode:vertical-rl]">रेलवेवन प्रो · डेमो</span>
+      <div className="flex w-8 shrink-0 items-center justify-center border-l border-dashed border-white/60 px-1">
+        <span className="whitespace-nowrap text-[8px] font-extrabold tracking-[0.15em] text-white [writing-mode:vertical-rl]">INDIAN RAILWAY</span>
       </div>
     </div>
   );
