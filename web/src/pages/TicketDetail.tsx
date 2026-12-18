@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, Printer, RotateCcw, XCircle } from 'lucide-react';
+import { Download, Printer, RotateCcw, XCircle } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { inr } from '@/lib/format';
 import type { Booking } from '@/lib/types';
@@ -14,6 +14,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Alert, ErrorState, Skeleton } from '@/components/ui/feedback';
 
 const CLERKAGE_PER_PAX = 1500; // mirrors DEMO_FARE_TABLE.cancellation (server is authoritative)
+const mobileLabel = (phone: string | null) => phone ? `Mobile: ${phone.length > 4 ? `••••••${phone.slice(-4)}` : phone}` : undefined;
 
 export default function TicketDetailPage() {
   const { id } = useParams();
@@ -45,12 +46,11 @@ export default function TicketDetailPage() {
 
   return (
     <div>
-      <PageHeader title="Booking Details" subtitle={b.bookingRef} backTo="/tickets" appearance="brand" />
+      <PageHeader title="Booking Details" subtitle={mobileLabel(user?.phone ?? null) ?? b.bookingRef} backTo="/tickets" appearance="brand" />
       {isNew && b.status === 'CONFIRMED' && (
-        <div className="no-print mb-4 flex items-center gap-3 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 animate-pop"><CheckCircle2 className="size-6" /></span>
-          <span className="min-w-0"><h2 className="font-extrabold text-slate-900">Demo booking successful</h2><p className="mt-0.5 text-xs text-slate-600">Thank you, {user?.name.split(/\s+/)[0] ?? 'traveller'}. Your simulated preview is ready.</p></span>
-        </div>
+        <p className="no-print mb-2 rounded-lg bg-white px-4 py-2.5 text-xs text-slate-600 ring-1 ring-slate-200/80">
+          Thank you, <strong className="font-bold text-slate-800">{user?.name.split(/\s+/)[0] ?? 'traveller'}</strong>. Happy journey!
+        </p>
       )}
       {b.status === 'PENDING_PAYMENT' && (
         <Alert tone="warning" title="Payment pending" className="no-print mb-4">
