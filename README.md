@@ -7,7 +7,7 @@
 > Tickets show demo markings; QR payloads and PDF receipts identify them as **not valid for travel**. They must never be used as travel credentials.
 > No real money moves: payments use a built-in sandbox simulator.
 
-A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front end; Node + Express + TypeScript + PostgreSQL + Prisma on the back end.
+A full-stack demo with an installable PWA and a separate bare React Native client: React + TypeScript + Vite + Tailwind on the web; Node + Express + TypeScript + PostgreSQL + Prisma on the back end.
 
 | Mobile home | Station search | Mock trains | Demo ticket | Admin overview |
 |---|---|---|---|---|
@@ -43,6 +43,8 @@ A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front
 - RBAC middleware, CSRF header check, Helmet CSP, and rate limiting (global, auth and payments).
 - **Server-side fare calculation** from a clearly versioned demo fare table.
 - Payment simulator, audit logging, error logging (server and client), Prisma migrations and an idempotent seed.
+
+**Native mobile client** (`mobile/`): a separate bare React Native app with Home, Journey, Tickets and More tabs; account, booking, wallet, notification, support and admin flows; and the same API/session model. It is a prototype client: schedules, fares, availability, tickets and payments remain simulated. See **[mobile/README.md](mobile/README.md)** for setup, API-server configuration and debug/release build instructions. The JavaScript app passes its typecheck and Jest tests; a native APK build/device run has not been verified here.
 
 See **[docs/API.md](docs/API.md)** for the full API reference.
 
@@ -137,7 +139,8 @@ For cards, any future `MM/YY` expiry and any 3-digit CVV work. Only the last 4 c
 ```bash
 npm test                  # server (Vitest: unit + API integration) then web (Vitest + Testing Library)
 npm run test:e2e          # Playwright e2e against http://localhost:4000 (build + seed first)
-npm run typecheck         # strict TypeScript, both workspaces
+npm run typecheck         # strict TypeScript for server + web
+(cd mobile && npm test && npm run typecheck)  # native-client unit tests + TypeScript
 ```
 
 | Suite | What it covers |
@@ -150,6 +153,8 @@ npm run typecheck         # strict TypeScript, both workspaces
 | `web/src/components/__tests__/StationPicker.test.tsx` | Station selection UI: popular, autocomplete, keyboard, recents, excluded station, errors |
 | `web/src/lib/__tests__/*.test.ts` | Client validation, recent searches, IST dates, payment input, open-redirect guard |
 | `web/e2e/*.spec.ts` | Login-only warning visibility; full unreserved booking with failed then successful payment, ticket preview countdown and cancellation; platform ticket; RBAC; admin; session lifecycle |
+| `mobile/__tests__/App.test.tsx` | Root native app shell render smoke test |
+| `mobile/src/__tests__/config.test.ts` | Native-client API URL normalization, local HTTP policy, HTTPS enforcement and credential rejection (Jest: 2 suites, 4 tests total) |
 
 The integration tests use an **isolated Postgres schema** (`rw1_test`, or `DATABASE_URL_TEST`), which is migrated and seeded automatically. They never touch your dev data.
 
@@ -176,6 +181,7 @@ railwayone-pro/
 │  ├─ src/pages/               traveller screens          src/admin/  admin console
 │  ├─ src/lib/                 api client, formatting, IST dates, validation, recents
 │  └─ e2e/                     Playwright specs
+├─ mobile/                     bare React Native app (see mobile/README.md)
 ├─ docs/API.md · docs/screenshots/
 ├─ Dockerfile · docker-compose.yml · docker/entrypoint.sh
 └─ .env.example

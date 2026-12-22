@@ -1,0 +1,46 @@
+{
+  "name": "railwayone-pro-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "android": "react-native run-android",
+    "android:apk:debug": "cd android && ./gradlew assembleDebug",
+    "android:apk:release": "cd android && ./gradlew assembleRelease",
+    "start": "react-native start",
+    "test": "jest --runInBand",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@preeternal/react-native-cookie-manager": "7.1.1",
+    "@react-native-async-storage/async-storage": "3.2.1",
+    "@react-navigation/bottom-tabs": "7.23.0",
+    "@react-navigation/native": "7.5.4",
+    "@react-navigation/native-stack": "7.21.3",
+    "lucide-react-native": "1.94.0",
+    "react": "19.3.0",
+    "react-native": "0.89.1",
+    "react-native-qrcode-svg": "6.3.59",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-screens": "4.31.0",
+    "react-native-svg": "15.16.2"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.7",
+    "@react-native-community/cli": "21.1.2",
+    "@react-native-community/cli-platform-android": "21.1.2",
+    "@react-native/babel-preset": "0.89.1",
+    "@react-native/community-cli-plugin": "0.89.1",
+    "@react-native/jest-preset": "0.89.1",
+    "@react-native/metro-config": "0.89.1",
+    "@react-native/typescript-config": "0.89.1",
+    "@types/jest": "30.0.0",
+    "@types/react": "19.3.4",
+    "@types/react-test-renderer": "19.3.1",
+    "jest": "30.5.2",
+    "react-test-renderer": "19.3.0",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0 || >=26.0.0"
+  }
+}
