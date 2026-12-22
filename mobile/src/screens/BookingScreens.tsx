@@ -1,0 +1,718 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { api, messageOf } from '../api';
+import { useAuth } from '../AuthContext';
+import type { Booking, BookingDetailsResponse, FareQuote, PageMeta, PaymentInput, RootStackParamList, Station, TrainSearch, TrainType } from '../types';
+import { AppButton, COLORS, Counter, Field, formatDate, formatDateTime, Loading, Money, Muted, Notice, Page, Panel, SectionTitle, styles } from '../ui';
+
+export const PROTOTYPE_NOTICE = 'Prototype only: this is a simulated booking preview, not an official ticket. No real payment is processed. Not valid for travel or entry to any railway premises.';
+const BKG_DESTINATIONS = new Set(['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP']);
+const TRAIN_LABEL: Record<TrainType, string> = { ORDINARY: 'Ordinary', EXPRESS: 'Mail / Express', SUPERFAST: 'Superfast' };
+
+function useToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function addDays(date: string, count: number) {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + count);
+  return value.toISOString().slice(0, 10);
+}
+
+function validDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export function useStations() {
+  const [stations, setStations] = useState<Station[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    void api<{ results: Station[] }>('/stations?limit=50')
+      .then((response) => { if (alive) setStations(response.results); })
+      .catch((reason) => { if (alive) setError(messageOf(reason)); });
+    return () => { alive = false; };
+  }, []);
+  return { stations, error };
+}
+
+export function StationPicker({
+  label,
+  stations,
+  selected,
+  onSelect,
+  omit,
+}: {
+  label: string;
+  stations: Station[];
+  selected: Station | null;
+  onSelect: (station: Station) => void;
+  omit?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  const [query, setQuery] = useState('');
+  const [choices, setChoices] = useState<Station[]>(stations);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!visible) return;
+    if (!query.trim()) {
+      setChoices(stations);
+      setError('');
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      void api<{ results: Station[] }>(`/stations?q=${encodeURIComponent(query.trim())}&limit=30`)
+        .then((response) => { if (alive) { setChoices(response.results); setError(''); } })
+        .catch((reason) => { if (alive) setError(messageOf(reason)); });
+    }, 220);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [query, visible, stations]);
+
+  const filtered = choices.filter((station) => station.code !== omit);
+  return (
+    <>
+      <Pressable accessibilityRole="button" onPress={() => { setQuery(''); setVisible(true); }} style={{ borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 12, backgroundColor: 'white', minHeight: 66, justifyContent: 'center' }}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={{ color: selected ? COLORS.ink : '#94A3B8', fontWeight: '800', fontSize: 15, marginTop: 4 }}>{selected ? `${selected.name} (${selected.code})` : 'Choose station'}</Text>
+        {selected ? <Text style={styles.muted}>{selected.city}{selected.state ? `, ${selected.state}` : ''}</Text> : null}
+      </Pressable>
+      <Modal visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}>
+        <Page>
+          <SectionTitle>Choose {label.toLowerCase()}</SectionTitle>
+          <Field label="Find a station" value={query} onChangeText={setQuery} placeholder="Station name, city or code" autoCapitalize="characters" />
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {filtered.map((station) => (
+            <Pressable key={station.code} onPress={() => { onSelect(station); setVisible(false); }} style={{ backgroundColor: 'white', borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, padding: 13 }}>
+              <Text style={{ fontWeight: '800', color: COLORS.ink }}>{station.name} <Text style={{ color: COLORS.brandDark }}>({station.code})</Text></Text>
+              <Muted>{station.city}{station.state ? `, ${station.state}` : ''}</Muted>
+            </Pressable>
+          ))}
+          {!filtered.length && !error ? <Muted>No stations match your search.</Muted> : null}
+          <AppButton title="Close" secondary onPress={() => setVisible(false)} />
+        </Page>
+      </Modal>
+    </>
+  );
+}
+
+function FarePanel({ fare, warning }: { fare: FareQuote; warning?: string }) {
+  return (
+    <Panel>
+      <SectionTitle>Fare estimate</SectionTitle>
+      <Notice>{fare.disclaimer}</Notice>
+      {warning ? <Notice tone="warning">{warning}</Notice> : null}
+      {fare.distanceKm != null ? <Muted>About {fare.distanceKm} km (geographic estimate, not rail mileage or chargeable distance).</Muted> : null}
+      {fare.fareNote ? <Muted>{fare.fareNote}</Muted> : null}
+      {fare.lines.map((line, index) => (
+        <View key={`${line.label}-${index}`} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={[styles.muted, { flex: 1 }]}>{line.quantity} × {line.label} · <Money paise={line.unitPaise} /></Text>
+          <Money paise={line.amountPaise} />
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderColor: COLORS.line, paddingTop: 10 }}>
+        <Text style={styles.sectionTitle}>Total estimate</Text><Money paise={fare.totalPaise} large />
+      </View>
+    </Panel>
+  );
+}
+
+function StepBar({ step }: { step: 'journey' | 'passengers' | 'review' }) {
+  const values = ['journey', 'passengers', 'review'] as const;
+  const active = values.indexOf(step);
+  return (
+    <View style={{ flexDirection: 'row', gap: 7 }}>
+      {values.map((value, index) => (
+        <View key={value} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
+          <View style={{ height: 6, width: '100%', borderRadius: 6, backgroundColor: index <= active ? COLORS.brand : '#DDE5EF' }} />
+          <Text style={{ color: index === active ? COLORS.brandDark : COLORS.muted, fontSize: 10, fontWeight: '800', textTransform: 'capitalize' }}>{value}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function JourneyScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { user } = useAuth();
+  const { stations, error: stationError } = useStations();
+  const today = useToday();
+  const [from, setFrom] = useState<Station | null>(null);
+  const [to, setTo] = useState<Station | null>(null);
+  const [date, setDate] = useState(today);
+  const [adults, setAdults] = useState(1);
+  const [children, setChildren] = useState(0);
+  const [trainType, setTrainType] = useState<TrainType>(user?.preferences.defaultTrainType ?? 'EXPRESS');
+  const [step, setStep] = useState<'journey' | 'passengers' | 'review'>('journey');
+  const [fare, setFare] = useState<FareQuote | null>(null);
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (stations.length && !from) setFrom(stations.find((station) => station.code === 'BKG') ?? stations[0] ?? null);
+    if (stations.length && !to) setTo(stations.find((station) => station.code === 'BXR') ?? stations[1] ?? null);
+  }, [stations, from, to]);
+  useEffect(() => {
+    setTrainType(user?.preferences.defaultTrainType ?? 'EXPRESS');
+    setFare(null);
+    setAgree(false);
+  }, [user?.preferences.defaultTrainType]);
+
+  const totalPassengers = adults + children;
+  const isBkgShortRoute = !!from && !!to && ((from.code === 'BKG' && BKG_DESTINATIONS.has(to.code)) || (to.code === 'BKG' && BKG_DESTINATIONS.has(from.code)));
+
+  const validateJourney = () => {
+    if (!from || !to) return 'Choose both departure and destination stations.';
+    if (from.code === to.code) return 'Departure and destination must be different.';
+    if (!validDate(date)) return 'Enter a valid journey date in YYYY-MM-DD format.';
+    if (date < today) return 'Journey date cannot be in the past.';
+    if (date > addDays(today, 1)) return 'Unreserved prototype bookings are limited to today or tomorrow.';
+    return '';
+  };
+
+  const getFare = async () => {
+    if (!from || !to) return;
+    if (totalPassengers < 1 || totalPassengers > 4 || adults < 1) {
+      setError('Choose 1–4 passengers, including at least one adult.');
+      return;
+    }
+    setBusy(true); setError(''); setFare(null);
+    try {
+      const response = await api<{ quote: FareQuote }>('/fares/quote', {
+        method: 'POST', body: { type: 'UNRESERVED', from: from.code, to: to.code, journeyDate: date, trainType, adults, children },
+      });
+      setFare(response.quote);
+    } catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+
+  const createBooking = async () => {
+    if (!from || !to || !fare || !agree) return;
+    setBusy(true); setError('');
+    try {
+      const response = await api<{ booking: Booking }>('/bookings/unreserved', {
+        method: 'POST', body: { from: from.code, to: to.code, journeyDate: date, trainType, adults, children },
+      });
+      navigation.navigate('Checkout', { bookingId: response.booking.id });
+    } catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+
+  const changed = (update: () => void) => { update(); setFare(null); setAgree(false); setError(''); };
+
+  return (
+    <Page refreshing={busy}>
+      <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Unreserved journey</Text>
+      <Notice tone="warning">{PROTOTYPE_NOTICE}</Notice>
+      <StepBar step={step} />
+      {step === 'journey' ? <Panel>
+        {stationError ? <Notice tone="error">{stationError}</Notice> : null}
+        <StationPicker label="From" stations={stations} selected={from} onSelect={(value) => changed(() => setFrom(value))} omit={to?.code} />
+        <View style={{ alignItems: 'center', marginVertical: -4 }}><AppButton title="⇅  Swap stations" secondary compact onPress={() => changed(() => { setFrom(to); setTo(from); })} /></View>
+        <StationPicker label="To" stations={stations} selected={to} onSelect={(value) => changed(() => setTo(value))} omit={from?.code} />
+        <Field label="Journey date" value={date} onChangeText={(value) => changed(() => setDate(value))} placeholder="YYYY-MM-DD" maxLength={10} />
+        <Muted>Prototype journeys are limited to today or tomorrow. Set your device date to check the current local date.</Muted>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <AppButton title="Continue to passengers" onPress={() => { const issue = validateJourney(); setError(issue); if (!issue) setStep('passengers'); }} disabled={!from || !to} />
+      </Panel> : null}
+
+      {step === 'passengers' ? <>
+        <Panel>
+          <SectionTitle>Journey details</SectionTitle>
+          <Muted>{from?.name} ({from?.code}) → {to?.name} ({to?.code}) · {formatDate(date)}</Muted>
+          <AppButton title="Modify route or date" secondary compact onPress={() => setStep('journey')} />
+        </Panel>
+        <Panel>
+          <Text style={styles.label}>Train category (no specific service is selected)</Text>
+          <View style={{ flexDirection: 'row', gap: 7 }}>
+            {(['ORDINARY', 'EXPRESS', 'SUPERFAST'] as const).map((type) => (
+              <Pressable key={type} onPress={() => changed(() => setTrainType(type))} style={{ flex: 1, minHeight: 48, padding: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: trainType === type ? COLORS.brand : '#F1F5F9' }}>
+                <Text style={{ color: trainType === type ? 'white' : COLORS.ink, fontSize: 11, fontWeight: '800', textAlign: 'center' }}>{TRAIN_LABEL[type]}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Counter label="Adults" value={adults} min={0} max={Math.max(0, 4 - children)} onChange={(value) => changed(() => setAdults(value))} />
+          <Counter label="Children (5–11 years)" value={children} min={0} max={Math.max(0, 4 - adults)} onChange={(value) => changed(() => setChildren(value))} />
+          <Muted>Children under five are not included in this prototype ticket. At least one adult is required; maximum four passengers.</Muted>
+          <AppButton title="Calculate prototype fare" onPress={() => void getFare()} loading={busy} disabled={!from || !to || totalPassengers < 1 || totalPassengers > 4 || adults < 1} />
+          {error ? <Notice tone="error">{error}</Notice> : null}
+        </Panel>
+        {fare ? <FarePanel fare={fare} warning="This is an indicative prototype estimate, not a railway quote. The displayed distance is geographic demo distance, not verified rail mileage." /> : null}
+        {fare ? <AppButton title="Review booking" onPress={() => { setError(''); setStep('review'); }} /> : null}
+      </> : null}
+
+      {step === 'review' && fare ? <>
+        <Panel>
+          <SectionTitle>Review your booking</SectionTitle>
+          <Text style={{ color: COLORS.brandDark, fontWeight: '900', fontSize: 18 }}>{from?.code} → {to?.code}</Text>
+          <Muted>{from?.name} → {to?.name}</Muted>
+          <Muted>{formatDate(date)} · {TRAIN_LABEL[trainType]} · {adults} adult{adults === 1 ? '' : 's'}{children ? `, ${children} child${children === 1 ? '' : 'ren'}` : ''}</Muted>
+          <Notice tone="warning">No individual train is selected and no seat is reserved. This creates only a simulated booking record.</Notice>
+          {fare.distanceKm ? <Muted>Approx. {fare.distanceKm} km geographic estimate; not rail mileage or chargeable distance.</Muted> : null}
+          {isBkgShortRoute ? <Notice>BKG route fare inputs use the prototype’s short-route table estimates. Route mileage and live fare have not been verified.</Notice> : null}
+        </Panel>
+        <FarePanel fare={fare} />
+        <Panel>
+          <SectionTitle>Prototype acknowledgement</SectionTitle>
+          <Notice tone="warning">The ticket will be invalid for travel. No real payment will be processed. A QR code, if shown, is only test output.</Notice>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agree }} onPress={() => setAgree((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+            <View style={{ height: 22, width: 22, borderWidth: 2, borderRadius: 6, borderColor: agree ? COLORS.brand : COLORS.line, backgroundColor: agree ? COLORS.brand : 'white', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'white', fontWeight: '900' }}>{agree ? '✓' : ''}</Text></View>
+            <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this is a simulated prototype booking.</Text>
+          </Pressable>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          <AppButton title="Confirm and continue to test checkout" onPress={() => void createBooking()} loading={busy} disabled={!agree} />
+          <AppButton title="Back to passenger details" onPress={() => setStep('passengers')} secondary />
+        </Panel>
+      </> : null}
+    </Page>
+  );
+}
+
+export function PlatformScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { stations, error: stationError } = useStations();
+  const [station, setStation] = useState<Station | null>(null);
+  const [persons, setPersons] = useState(1);
+  const [fare, setFare] = useState<FareQuote | null>(null);
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { if (stations.length && !station) setStation(stations.find((value) => value.code === 'BKG') ?? stations[0] ?? null); }, [stations, station]);
+
+  const estimate = async () => {
+    if (!station) return;
+    setBusy(true); setError('');
+    try {
+      const response = await api<{ quote: FareQuote }>('/fares/quote', { method: 'POST', body: { type: 'PLATFORM', station: station.code, persons } });
+      setFare(response.quote);
+    } catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+  const create = async () => {
+    if (!station || !agree) return;
+    setBusy(true); setError('');
+    try {
+      const response = await api<{ booking: Booking }>('/bookings/platform', { method: 'POST', body: { station: station.code, persons } });
+      navigation.navigate('Checkout', { bookingId: response.booking.id });
+    } catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Page topSafeArea={false} refreshing={busy}>
+      <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Platform entry</Text>
+      <Notice tone="warning">{PROTOTYPE_NOTICE}</Notice>
+      <Panel>
+        {stationError ? <Notice tone="error">{stationError}</Notice> : null}
+        <StationPicker label="Station" stations={stations} selected={station} onSelect={(value) => { setStation(value); setFare(null); setAgree(false); }} />
+        <Counter label="Visitors" value={persons} min={1} max={4} onChange={(value) => { setPersons(value); setFare(null); setAgree(false); }} />
+        <Notice>Prototype rule: simulated platform pass is valid for two hours after payment and cannot be cancelled.</Notice>
+        <AppButton title="Estimate test charge" onPress={() => void estimate()} loading={busy} disabled={!station} />
+      </Panel>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {fare ? <>
+        <FarePanel fare={fare} />
+        <Panel>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agree }} onPress={() => setAgree((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+            <View style={{ height: 22, width: 22, borderWidth: 2, borderRadius: 6, borderColor: agree ? COLORS.brand : COLORS.line, backgroundColor: agree ? COLORS.brand : 'white', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'white', fontWeight: '900' }}>{agree ? '✓' : ''}</Text></View>
+            <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this is a simulated platform pass.</Text>
+          </Pressable>
+          <AppButton title="Continue to test checkout" onPress={() => void create()} loading={busy} disabled={!agree} />
+        </Panel>
+      </> : null}
+    </Page>
+  );
+}
+
+export function CheckoutScreen() {
+  const route = useRoute<RouteProp<RootStackParamList, 'Checkout'>>();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { user, refresh } = useAuth();
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [walletPaise, setWalletPaise] = useState(user?.walletBalancePaise ?? 0);
+  const [busy, setBusy] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const [method, setMethod] = useState<PaymentInput['method']>('WALLET');
+  const [upiId, setUpiId] = useState('success@demoupi');
+  const [cardNumber, setCardNumber] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [cvv, setCvv] = useState('');
+  const [nameOnCard, setNameOnCard] = useState('');
+
+  const load = async (showSpinner = true) => {
+    if (showSpinner) setBusy(true);
+    try {
+      const [bookingResponse, walletResponse] = await Promise.all([
+        api<BookingDetailsResponse>(`/bookings/${route.params.bookingId}`),
+        api<{ balancePaise: number }>('/wallet?pageSize=1').catch(() => null),
+      ]);
+      setBooking(bookingResponse.booking);
+      if (walletResponse) setWalletPaise(walletResponse.balancePaise);
+      setError('');
+    } catch (reason) { setError(messageOf(reason)); }
+    finally { if (showSpinner) setBusy(false); }
+  };
+  useFocusEffect(React.useCallback(() => { void load(); }, [route.params.bookingId]));
+
+  const cleanCard = cardNumber.replace(/[\s-]/g, '');
+  const canPay = method === 'WALLET' ||
+    (method === 'DEMO_UPI' && /^[a-z0-9._-]{2,64}@[a-z]{2,32}$/i.test(upiId.trim())) ||
+    (method === 'DEMO_CARD' && /^\d{12,19}$/.test(cleanCard) && /^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry) && /^\d{3}$/.test(cvv));
+  const payload: PaymentInput = method === 'WALLET'
+    ? { method }
+    : method === 'DEMO_UPI'
+      ? { method, upiId: upiId.trim() }
+      : { method, cardNumber: cleanCard, expiry, cvv, ...(nameOnCard.trim() ? { nameOnCard: nameOnCard.trim() } : {}) };
+
+  const pay = async () => {
+    if (!booking) return;
+    setWorking(true); setError('');
+    try {
+      await api(`/bookings/${booking.id}/pay`, { method: 'POST', body: payload });
+      await refresh();
+      navigation.replace('Ticket', { bookingId: booking.id });
+    } catch (reason) {
+      setError(messageOf(reason));
+      await load(false);
+    } finally { setWorking(false); }
+  };
+
+  if (busy) return <Page topSafeArea={false}><Loading /></Page>;
+  if (!booking) return <Page topSafeArea={false}><Notice tone="error">{error || 'Booking was not found.'}</Notice><AppButton title="Back" secondary onPress={() => navigation.goBack()} /></Page>;
+  if (booking.status !== 'PENDING_PAYMENT') return <Page topSafeArea={false}>
+    <Notice tone={booking.status === 'CONFIRMED' ? 'success' : 'warning'}>Booking status: {booking.status.replace(/_/g, ' ')}.</Notice>
+    <AppButton title={booking.status === 'CONFIRMED' ? 'View test ticket' : 'Back to bookings'} onPress={() => booking.status === 'CONFIRMED' ? navigation.replace('Ticket', { bookingId: booking.id }) : navigation.navigate('MainTabs', { screen: 'Home' })} />
+  </Page>;
+
+  return (
+    <Page topSafeArea={false} refreshing={working}>
+      <Text style={{ fontSize: 23, fontWeight: '900', color: COLORS.ink }}>Test checkout</Text>
+      <Notice tone="warning">No real payment will be processed. UPI and card entries are validated for prototype testing only. Never enter real payment details.</Notice>
+      <Panel>
+        <SectionTitle>Booking summary</SectionTitle>
+        <Muted>{booking.source.name} ({booking.source.code}){booking.destination ? ` → ${booking.destination.name} (${booking.destination.code})` : ' · platform entry'}</Muted>
+        <Muted>{formatDate(booking.journeyDate)} · {booking.passengers} passenger{booking.passengers === 1 ? '' : 's'}</Muted>
+        {booking.holdExpiresAt ? <Muted>Payment hold ends {formatDateTime(booking.holdExpiresAt)}.</Muted> : null}
+        <Money paise={booking.totalPaise} large />
+        <Text style={styles.label}>Payment method</Text>
+        {([
+          ['WALLET', 'Test wallet'], ['DEMO_UPI', 'Test UPI entry'], ['DEMO_CARD', 'Test card entry'],
+        ] as const).map(([value, label]) => (
+          <Pressable key={value} onPress={() => setMethod(value)} accessibilityRole="radio" accessibilityState={{ selected: method === value }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: method === value ? COLORS.brand : COLORS.line, backgroundColor: method === value ? '#EFF6FF' : 'white' }}>
+            <Text style={{ fontSize: 18, color: COLORS.brand }}>{method === value ? '◉' : '○'}</Text><Text style={{ color: COLORS.ink, fontWeight: '700' }}>{label}</Text>
+          </Pressable>
+        ))}
+        {method === 'WALLET' ? <Notice>Available test balance: <Money paise={walletPaise} />. Test wallet credits have no monetary value.</Notice> : null}
+        {method === 'DEMO_UPI' ? <>
+          <Field label="Test UPI ID (never enter a real payment ID)" value={upiId} onChangeText={setUpiId} autoCapitalize="none" placeholder="success@demoupi" />
+          <Muted>Use success@demoupi for approval or fail@demoupi to simulate a decline.</Muted>
+        </> : null}
+        {method === 'DEMO_CARD' ? <>
+          <Field label="Test card number (never enter a real card)" value={cardNumber} onChangeText={(value) => setCardNumber(value.replace(/[^\d ]/g, '').slice(0, 19))} keyboardType="number-pad" placeholder="4111 1111 1111 1111" />
+          <Muted>Only test cards are accepted: 4111 1111 1111 1111 approves; 4000 0000 0000 0002 declines. Any other number is rejected.</Muted>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Field style={{ flex: 1 }} label="Expiry (MM/YY)" value={expiry} onChangeText={(value) => { const digits = value.replace(/\D/g, '').slice(0, 4); setExpiry(digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits); }} placeholder="12/30" maxLength={5} keyboardType="number-pad" />
+            <Field style={{ flex: 1 }} label="Test CVV" value={cvv} onChangeText={(value) => setCvv(value.replace(/\D/g, '').slice(0, 3))} keyboardType="number-pad" secureTextEntry placeholder="123" />
+          </View>
+          <Field label="Name (optional)" value={nameOnCard} onChangeText={setNameOnCard} autoCapitalize="words" placeholder="Test user" />
+        </> : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        {method === 'WALLET' && walletPaise < booking.totalPaise ? <>
+          <Notice tone="warning">This test wallet does not have enough credits for this booking.</Notice>
+          <AppButton title="Add test wallet credits" secondary onPress={() => navigation.navigate('Wallet')} />
+        </> : null}
+        <AppButton title="Confirm simulated payment" onPress={() => void pay()} loading={working} disabled={!canPay} />
+        <AppButton title="Cancel and return" onPress={() => navigation.goBack()} secondary />
+      </Panel>
+    </Page>
+  );
+}
+
+export function TicketScreen() {
+  const route = useRoute<RouteProp<RootStackParamList, 'Ticket'>>();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { refresh } = useAuth();
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [working, setWorking] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void api<BookingDetailsResponse>(`/bookings/${route.params.bookingId}`)
+      .then((response) => { if (alive) setBooking(response.booking); })
+      .catch((reason) => { if (alive) setError(messageOf(reason)); })
+      .finally(() => { if (alive) setBusy(false); });
+    return () => { alive = false; };
+  }, [route.params.bookingId]);
+
+  const cancel = () => {
+    if (!booking) return;
+    Alert.alert('Cancel this test booking?', 'This only changes a simulated booking. Any refund is a non-monetary adjustment to test wallet credits.', [
+      { text: 'Keep booking', style: 'cancel' },
+      { text: 'Cancel booking', style: 'destructive', onPress: () => {
+        setWorking(true); setError('');
+        void api<{ booking: Booking; refundPaise: number }>(`/bookings/${booking.id}/cancel`, { method: 'POST' })
+          .then(async (response) => { setBooking(response.booking); await refresh(); Alert.alert('Test booking cancelled', `Simulated wallet refund: ₹${(response.refundPaise / 100).toFixed(2)}. No money was returned.`); })
+          .catch((reason) => setError(messageOf(reason)))
+          .finally(() => setWorking(false));
+      } },
+    ]);
+  };
+
+  if (busy) return <Page topSafeArea={false}><Loading /></Page>;
+  if (!booking) return <Page topSafeArea={false}><Notice tone="error">{error || 'Ticket could not be loaded.'}</Notice><AppButton title="Back to tickets" secondary onPress={() => navigation.navigate('MainTabs', { screen: 'Tickets' })} /></Page>;
+  return (
+    <Page topSafeArea={false} refreshing={working}>
+      <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Booking details</Text>
+      {booking.status === 'PENDING_PAYMENT' ? <Notice tone="warning">Payment is pending. This record is not a ticket. Complete the simulated checkout before the hold expires.</Notice> : null}
+      <Notice tone="error">TEST OUTPUT ONLY · NOT VALID FOR TRAVEL OR ENTRY TO RAILWAY PREMISES</Notice>
+      <Notice tone="warning">{booking.demoWarning || PROTOTYPE_NOTICE}</Notice>
+      <Panel style={{ alignItems: 'center' }}>
+        {booking.qrPayload ? <QRCode value={booking.qrPayload} size={200} backgroundColor="white" color={COLORS.ink} /> : <View style={{ minHeight: 150, justifyContent: 'center' }}><Muted>QR code appears only after simulated payment.</Muted></View>}
+        <Text style={{ color: COLORS.brandDark, fontSize: 20, fontWeight: '900', letterSpacing: 1 }}>{booking.bookingRef}</Text>
+        <Text style={{ color: booking.status === 'CONFIRMED' ? COLORS.green : COLORS.amber, fontWeight: '900' }}>{booking.status.replace(/_/g, ' ')}</Text>
+        <Muted>{booking.type === 'PLATFORM' ? `${booking.source.name} · platform entry` : `${booking.source.name} (${booking.source.code}) → ${booking.destination?.name} (${booking.destination?.code})`}</Muted>
+        <Muted>{formatDate(booking.journeyDate)} · {booking.passengers} passenger{booking.passengers === 1 ? '' : 's'}</Muted>
+        <Muted>{booking.validityRule}</Muted>
+        <Money paise={booking.totalPaise} large />
+      </Panel>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {booking.status === 'PENDING_PAYMENT' ? <AppButton title="Continue to test checkout" onPress={() => navigation.navigate('Checkout', { bookingId: booking.id })} /> : null}
+      {booking.cancellable ? <AppButton title="Cancel simulated booking" danger onPress={cancel} /> : null}
+      <AppButton title="My test tickets" onPress={() => navigation.navigate('MainTabs', { screen: 'Tickets' })} secondary />
+      <AppButton title="Book another journey" onPress={() => navigation.navigate('MainTabs', { screen: 'Journey' })} secondary />
+    </Page>
+  );
+}
+
+function BookingCard({ booking, onPress, onCancel }: { booking: Booking; onPress: () => void; onCancel?: () => void }) {
+  return (
+    <Panel style={{ gap: 8 }}>
+      <Pressable onPress={onPress} style={{ gap: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={{ color: COLORS.brandDark, fontWeight: '900' }}>{booking.bookingRef}</Text>
+          <Text style={{ color: booking.status === 'CONFIRMED' ? COLORS.green : COLORS.amber, fontWeight: '800', fontSize: 11 }}>{booking.status.replace(/_/g, ' ')}</Text>
+        </View>
+        <Text style={{ fontWeight: '800', color: COLORS.ink }}>{booking.type === 'PLATFORM' ? `${booking.source.name} · Platform entry` : `${booking.source.code} → ${booking.destination?.code}`}</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Muted>{formatDate(booking.journeyDate)} · {booking.passengers} passenger{booking.passengers === 1 ? '' : 's'}</Muted><Money paise={booking.totalPaise} /></View>
+        <Notice tone="error">TEST ONLY — NOT VALID FOR TRAVEL</Notice>
+      </Pressable>
+      {onCancel ? <AppButton title="Cancel test booking" danger compact onPress={onCancel} /> : null}
+    </Panel>
+  );
+}
+
+export function TicketsScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { refresh } = useAuth();
+  const [scope, setScope] = useState<'active' | 'past'>('active');
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<Booking[]>([]);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    setBusy(true);
+    try { const response = await api<{ bookings: Booking[]; meta: PageMeta }>(`/bookings?scope=${scope}&page=${page}&pageSize=10`); setItems(response.bookings); setMeta(response.meta); setError(''); }
+    catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+  useFocusEffect(React.useCallback(() => { void load(); }, [scope, page]));
+  const cancel = (booking: Booking) => Alert.alert('Cancel test booking?', 'Only simulated records and non-monetary test credits are affected.', [
+    { text: 'Keep', style: 'cancel' },
+    { text: 'Cancel booking', style: 'destructive', onPress: () => { void api(`/bookings/${booking.id}/cancel`, { method: 'POST' }).then(async () => { await refresh(); await load(); }).catch((reason) => setError(messageOf(reason))); } },
+  ]);
+  return <Page refreshing={busy}>
+    <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>My test tickets</Text>
+    <Notice tone="warning">Every booking shown here is simulated and not valid for travel.</Notice>
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      {(['active', 'past'] as const).map((value) => <Pressable key={value} onPress={() => { setScope(value); setPage(1); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 12, backgroundColor: scope === value ? COLORS.brand : 'white' }}><Text style={{ color: scope === value ? 'white' : COLORS.ink, fontWeight: '800' }}>{value === 'active' ? 'Active' : 'Past & cancelled'}</Text></Pressable>)}
+    </View>
+    {error ? <Notice tone="error">{error}</Notice> : null}
+    {items.map((booking) => <BookingCard key={booking.id} booking={booking} onPress={() => navigation.navigate('Ticket', { bookingId: booking.id })} onCancel={booking.cancellable ? () => cancel(booking) : undefined} />)}
+    {!busy && !items.length ? <Panel><Muted>{scope === 'active' ? 'No active test bookings.' : 'No past test bookings.'}</Muted></Panel> : null}
+    {meta && meta.totalPages > 1 ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><AppButton title="Previous" compact secondary disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))} /><Muted>Page {meta.page} of {meta.totalPages}</Muted><AppButton title="Next" compact secondary disabled={page >= meta.totalPages} onPress={() => setPage((value) => Math.min(meta.totalPages, value + 1))} /></View> : null}
+    <AppButton title="Refresh" secondary onPress={() => void load()} />
+  </Page>;
+}
+
+export function HistoryScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [status, setStatus] = useState<'' | Booking['status']>('');
+  const [type, setType] = useState<'' | Booking['type']>('');
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<Booking[]>([]);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(true);
+  const load = async () => {
+    setBusy(true);
+    const params = new URLSearchParams({ page: String(page), pageSize: '10' });
+    if (status) params.set('status', status);
+    if (type) params.set('type', type);
+    try { const response = await api<{ bookings: Booking[]; meta: PageMeta }>(`/bookings?${params.toString()}`); setItems(response.bookings); setMeta(response.meta); setError(''); }
+    catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+  useFocusEffect(React.useCallback(() => { void load(); }, [status, type, page]));
+  const filters = useMemo(() => [
+    { value: '', label: 'All' }, { value: 'CONFIRMED', label: 'Confirmed' }, { value: 'CANCELLED', label: 'Cancelled' }, { value: 'PENDING_PAYMENT', label: 'Pending' }, { value: 'EXPIRED', label: 'Expired' },
+  ] as const, []);
+  return <Page topSafeArea={false} refreshing={busy}>
+    <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Booking history</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      {filters.map((filter) => <Pressable key={filter.value} onPress={() => { setStatus(filter.value); setPage(1); }} style={{ paddingHorizontal: 13, paddingVertical: 9, backgroundColor: status === filter.value ? COLORS.brand : 'white', borderRadius: 20 }}><Text style={{ color: status === filter.value ? 'white' : COLORS.ink, fontWeight: '700', fontSize: 12 }}>{filter.label}</Text></Pressable>)}
+    </ScrollView>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      {([['', 'All types'], ['UNRESERVED', 'Journey'], ['PLATFORM', 'Platform']] as const).map(([value, label]) => <Pressable key={value} onPress={() => { setType(value); setPage(1); }} style={{ paddingHorizontal: 13, paddingVertical: 9, backgroundColor: type === value ? COLORS.brand : 'white', borderRadius: 20 }}><Text style={{ color: type === value ? 'white' : COLORS.ink, fontWeight: '700', fontSize: 12 }}>{label}</Text></Pressable>)}
+    </ScrollView>
+    {error ? <Notice tone="error">{error}</Notice> : null}
+    {items.map((booking) => <BookingCard key={booking.id} booking={booking} onPress={() => navigation.navigate('Ticket', { bookingId: booking.id })} />)}
+    {!busy && !items.length ? <Panel><Muted>No bookings match these filters.</Muted></Panel> : null}
+    {meta && meta.totalPages > 1 ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><AppButton title="Previous" compact secondary disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))} /><Muted>Page {meta.page} of {meta.totalPages}</Muted><AppButton title="Next" compact secondary disabled={page >= meta.totalPages} onPress={() => setPage((value) => Math.min(meta.totalPages, value + 1))} /></View> : null}
+  </Page>;
+}
+
+interface PnrStatus {
+  pnr: string;
+  train: { number: string; name: string; type: string };
+  from: { code: string; name: string };
+  to: { code: string; name: string };
+  boardingPoint: { code: string; name: string };
+  journeyDate: string;
+  departure: string;
+  arrival: string;
+  classCode: string;
+  className: string;
+  quota: string;
+  chartPrepared: boolean;
+  farePerPassengerRupees: number;
+  passengers: { serial: number; bookingStatus: string; currentStatus: string }[];
+}
+
+export function PnrScreen() {
+  const [pnr, setPnr] = useState('');
+  const [samples, setSamples] = useState<string[]>([]);
+  const [result, setResult] = useState<PnrStatus | null>(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void api<{ samples: string[] }>('/pnr/samples').then((response) => setSamples(response.samples)).catch(() => undefined); }, []);
+  const search = async (value = pnr) => {
+    const clean = value.replace(/\D/g, '').slice(0, 10);
+    if (clean.length !== 10) { setError('Enter a 10-digit PNR.'); return; }
+    setPnr(clean); setBusy(true); setError(''); setResult(null);
+    try { const response = await api<{ status: PnrStatus; notice: string }>(`/pnr/${clean}`); setResult(response.status); setNotice(response.notice); }
+    catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+  return <Page topSafeArea={false} refreshing={busy}>
+    <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>PNR status</Text>
+    <Notice tone="warning">PNR lookup is generated from simulated data. It is not connected to railway reservation systems.</Notice>
+    <Panel>
+      <Field label="10-digit PNR" value={pnr} onChangeText={(value) => setPnr(value.replace(/\D/g, '').slice(0, 10))} keyboardType="number-pad" maxLength={10} placeholder="Enter PNR" />
+      <AppButton title="Check test status" onPress={() => void search()} disabled={pnr.length !== 10} loading={busy} />
+      {samples.length ? <>
+        <Muted>Try a sample:</Muted>
+        <View style={{ gap: 8 }}>{samples.map((sample) => <AppButton key={sample} title={sample} secondary compact onPress={() => void search(sample)} />)}</View>
+      </> : null}
+    </Panel>
+    {error ? <Notice tone="error">{error}</Notice> : null}
+    {result ? <Panel>
+      <SectionTitle>Simulated PNR {result.pnr}</SectionTitle>
+      <Text style={{ color: COLORS.ink, fontWeight: '800' }}>{result.train.number} · {result.train.name}</Text>
+      <Text style={{ color: COLORS.brandDark, fontSize: 19, fontWeight: '900' }}>{result.from.code}  →  {result.to.code}</Text>
+      <Muted>{formatDate(result.journeyDate)} · {result.departure} – {result.arrival} · {result.classCode} · quota {result.quota}</Muted>
+      <Muted>Boarding: {result.boardingPoint.name} · ₹{result.farePerPassengerRupees} per passenger</Muted>
+      <Notice tone={result.chartPrepared ? 'success' : 'info'}>{result.chartPrepared ? 'Chart prepared (simulated)' : 'Chart not prepared (simulated)'}</Notice>
+      {result.passengers.map((passenger) => <View key={passenger.serial} style={{ borderTopWidth: 1, borderColor: COLORS.line, paddingTop: 8 }}><Text style={{ color: COLORS.ink, fontWeight: '800' }}>Passenger {passenger.serial}</Text><Muted>Booked: {passenger.bookingStatus} · Current: {passenger.currentStatus}</Muted></View>)}
+      {notice ? <Muted>{notice}</Muted> : null}
+    </Panel> : null}
+  </Page>;
+}
+
+interface RunningStatus {
+  train: { number: string; name: string; type: string };
+  from: { code: string; name: string };
+  to: { code: string; name: string };
+  startDate: string;
+  lastUpdated: string;
+  status: 'NOT_STARTED' | 'RUNNING' | 'AT_STATION' | 'COMPLETED';
+  text: string;
+  progress: number;
+  currentDelayMin: number;
+  stops: Array<{
+    code: string; name: string; distanceKm: number;
+    scheduledArrival: { time: string; day: number } | null;
+    scheduledDeparture: { time: string; day: number } | null;
+    expectedArrival: { time: string; day: number } | null;
+    expectedDeparture: { time: string; day: number } | null;
+    delayMin: number; platform: number; state: 'DEPARTED' | 'CURRENT' | 'UPCOMING';
+  }>;
+}
+
+export function RunningStatusScreen() {
+  const route = useRoute<RouteProp<RootStackParamList, 'RunningStatus'>>();
+  const [number, setNumber] = useState(route.params?.train ?? '');
+  const [result, setResult] = useState<RunningStatus | null>(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [from, setFrom] = useState(route.params?.from ?? '');
+  const [to, setTo] = useState(route.params?.to ?? '');
+  const [updated, setUpdated] = useState(0);
+
+  const search = async (value = number) => {
+    const clean = value.replace(/\D/g, '').slice(0, 5);
+    if (clean.length !== 5) { setError('Train number must be 5 digits.'); return; }
+    setNumber(clean); setBusy(true); setError('');
+    const params = new URLSearchParams();
+    if (from.trim()) params.set('from', from.trim().toUpperCase());
+    if (to.trim()) params.set('to', to.trim().toUpperCase());
+    const query = params.toString();
+    const suffix = query ? `?${query}` : '';
+    try { const response = await api<{ status: RunningStatus; notice: string }>(`/trains/${clean}/running-status${suffix}`); setResult(response.status); setNotice(response.notice); }
+    catch (reason) { setError(messageOf(reason)); setResult(null); }
+    finally { setBusy(false); setUpdated(Date.now()); }
+  };
+  useEffect(() => { if (route.params?.train) void search(route.params.train); }, [route.params?.train, route.params?.from, route.params?.to]);
+  useEffect(() => {
+    if (!result) return;
+    const timer = setInterval(() => { void search(result.train.number); }, 60_000);
+    return () => clearInterval(timer);
+  }, [result?.train.number, from, to]);
+
+  return <Page topSafeArea={false} refreshing={busy}>
+    <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Train running status</Text>
+    <Notice tone="warning">Running data is simulated from a fictional timetable; no live tracking or GPS is used.</Notice>
+    <Panel>
+      <Field label="Train number" value={number} onChangeText={(value) => setNumber(value.replace(/\D/g, '').slice(0, 5))} keyboardType="number-pad" maxLength={5} placeholder="e.g. 12345" />
+      <View style={{ flexDirection: 'row', gap: 10 }}><Field label="From code (optional)" value={from} onChangeText={setFrom} autoCapitalize="characters" maxLength={5} style={{ flex: 1 }} placeholder="BKG" /><Field label="To code (optional)" value={to} onChangeText={setTo} autoCapitalize="characters" maxLength={5} style={{ flex: 1 }} placeholder="DNR" /></View>
+      <AppButton title="Check test status" onPress={() => void search()} disabled={number.length !== 5} loading={busy} />
+      <Muted>Try sample train numbers: 12345 · 13021 · 12801 · 15273</Muted>
+    </Panel>
+    {error ? <Notice tone="error">{error}</Notice> : null}
+    {result ? <Panel>
+      <SectionTitle>{result.train.number} · {result.train.name}</SectionTitle>
+      <Muted>{result.from.code} → {result.to.code} · started {formatDate(result.startDate)}</Muted>
+      <Text style={{ color: COLORS.brandDark, fontSize: 18, fontWeight: '900' }}>{result.text}</Text>
+      <View style={{ height: 8, backgroundColor: '#E2E8F0', borderRadius: 6, overflow: 'hidden' }}><View style={{ width: `${Math.max(0, Math.min(100, result.progress * 100))}%`, height: '100%', backgroundColor: COLORS.brand }} /></View>
+      <Muted>{result.currentDelayMin > 0 ? `${result.currentDelayMin} minutes late` : 'On time (simulated)'} · updated {updated ? formatDateTime(new Date(updated).toISOString()) : formatDateTime(result.lastUpdated)}</Muted>
+      {result.stops.map((stop, index) => <View key={`${stop.code}-${index}`} style={{ borderTopWidth: 1, borderColor: COLORS.line, paddingTop: 9, gap: 3 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text style={{ flex: 1, color: stop.state === 'CURRENT' ? COLORS.brandDark : COLORS.ink, fontWeight: '900' }}>{stop.name} ({stop.code})</Text><Text style={{ color: stop.state === 'CURRENT' ? COLORS.amber : COLORS.muted, fontSize: 11, fontWeight: '800' }}>{stop.state}</Text></View>
+        <Muted>{stop.distanceKm} km · PF {stop.platform} · scheduled {stop.scheduledArrival?.time ?? 'Start'} / {stop.scheduledDeparture?.time ?? 'End'}</Muted>
+        <Muted>Expected {stop.expectedArrival?.time ?? stop.expectedDeparture?.time ?? '—'}{stop.delayMin ? ` · ${stop.delayMin} min delay` : ' · on time'}</Muted>
+      </View>)}
+      <Muted>{notice}</Muted>
+    </Panel> : null}
+  </Page>;
+}
