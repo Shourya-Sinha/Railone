@@ -13,7 +13,7 @@ const auth = vi.hoisted(() => ({
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
 
-describe('phone mPIN sign-in', () => {
+describe('mPIN sign-in', () => {
   beforeEach(() => {
     auth.rememberedAccount = null;
     auth.loginMpin.mockReset();
@@ -21,30 +21,33 @@ describe('phone mPIN sign-in', () => {
     auth.resetMpin.mockReset();
   });
 
-  it('greets the remembered user and offers a different-user phone entry', async () => {
+  it('greets the remembered user without showing a mobile-number field', () => {
+    auth.rememberedAccount = { phone: '9876543210', name: 'Aarav Sharma' };
+    render(<MemoryRouter><LoginPage /></MemoryRouter>);
+
+    expect(screen.getByText('Welcome AARAV SHARMA!')).toBeInTheDocument();
+    expect(screen.getByLabelText('Six-digit mPIN')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Mobile number' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Different User?' })).not.toBeInTheDocument();
+  });
+
+  it('uses the remembered phone behind the scenes when submitting only an mPIN', async () => {
     auth.rememberedAccount = { phone: '9876543210', name: 'Aarav Sharma' };
     const user = userEvent.setup();
     render(<MemoryRouter><LoginPage /></MemoryRouter>);
-    expect(screen.getByText('Welcome Aarav Sharma!')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Mobile number' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Different User?' }));
-    expect(screen.getByRole('textbox', { name: 'Mobile number' })).toBeInTheDocument();
-  });
 
-  it('sends a phone and six-digit mPIN to the server', async () => {
-    const user = userEvent.setup();
-    render(<MemoryRouter><LoginPage /></MemoryRouter>);
-    await user.type(screen.getByRole('textbox', { name: 'Mobile number' }), '9876543210');
     await user.type(screen.getByLabelText('Six-digit mPIN'), '246810');
     await user.click(screen.getByRole('button', { name: 'Sign in securely' }));
     await waitFor(() => expect(auth.loginMpin).toHaveBeenCalledWith('9876543210', '246810'));
   });
 
-  it('requests a demo reset OTP, then submits the verified code and new mPIN', async () => {
+  it('resets mPIN using the saved phone without showing a phone field', async () => {
+    auth.rememberedAccount = { phone: '9876543210', name: 'Aarav Sharma' };
     const user = userEvent.setup();
     render(<MemoryRouter><LoginPage /></MemoryRouter>);
+
     await user.click(screen.getByRole('button', { name: 'Reset mPIN?' }));
-    await user.type(screen.getByRole('textbox', { name: 'Mobile number' }), '9876543210');
+    expect(screen.queryByRole('textbox', { name: 'Mobile number' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Send demo OTP' }));
     await waitFor(() => expect(auth.requestPhoneOtp).toHaveBeenCalledWith('9876543210', 'RESET_MPIN'));
     expect(screen.getByText(/check the api server terminal/i)).toBeInTheDocument();
@@ -53,6 +56,16 @@ describe('phone mPIN sign-in', () => {
     await user.type(screen.getByLabelText('Confirm new mPIN'), '654321');
     await user.click(screen.getByRole('button', { name: 'Save new mPIN' }));
     await waitFor(() => expect(auth.resetMpin).toHaveBeenCalledWith({ phone: '9876543210', otp: '123456', mpin: '654321' }));
+  });
+
+  it('blocks mPIN submission when no account is saved in the browser', () => {
+    render(<MemoryRouter><LoginPage /></MemoryRouter>);
+
+    expect(screen.queryByRole('textbox', { name: 'Mobile number' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Six-digit mPIN')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in securely' })).toBeDisabled();
+    expect(screen.getByText(/this browser has no saved account/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /register with phone/i })).toBeInTheDocument();
   });
 
   it('explains that web biometrics do not pretend to authenticate', () => {

@@ -14,10 +14,11 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 
 describe('welcome and guest entry pages', () => {
-  it('starts on the RailOne phone/mPIN screen with registration and read-only guest choices', () => {
+  it('starts on the phone-free RailOne mPIN screen with registration and read-only guest choices', () => {
     render(<MemoryRouter><WelcomePage /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: /login using mpin/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/six-digit mpin/i)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Mobile number' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /register with phone/i })).toHaveAttribute('href', '/register');
     expect(screen.getByRole('link', { name: /guest preview.*read only/i })).toHaveAttribute('href', '/guest');
     expect(screen.getByRole('switch', { name: /enable biometric login on this device/i })).toBeDisabled();

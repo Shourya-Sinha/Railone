@@ -23,10 +23,11 @@ vi.mock('../hooks/useAuth', () => ({
 }));
 
 describe('signed-out entry routing', () => {
-  it('shows the screenshot-style phone and mPIN screen at the legacy /login entry URL', () => {
+  it('shows the phone-free screenshot-style mPIN screen at the legacy /login entry URL', () => {
     render(<MemoryRouter initialEntries={['/login']}><App /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: /login using mpin/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/six-digit mpin/i)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Mobile number' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /different user/i })).not.toBeInTheDocument();
   });
 
