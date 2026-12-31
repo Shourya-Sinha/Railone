@@ -5,9 +5,11 @@ export type PaymentMethod = 'WALLET' | 'DEMO_UPI' | 'DEMO_CARD';
 
 export interface User {
   id: string;
-  email: string;
+  email: string | null;
   name: string;
   phone: string | null;
+  mpinEnabled?: boolean;
+  passwordEnabled?: boolean;
   role: Role;
   walletBalancePaise: number;
   preferences: { language?: 'en' | 'hi'; notifyBookings?: boolean; notifyOffers?: boolean; defaultTrainType?: TrainType; paperlessTicket?: boolean };

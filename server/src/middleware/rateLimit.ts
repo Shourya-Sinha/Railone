@@ -6,4 +6,6 @@ const handler = (_req: unknown, res: import('express').Response) =>
 
 export const apiLimiter = rateLimit({ windowMs: 15 * 60_000, limit: env.RATE_LIMIT_MAX, standardHeaders: 'draft-8', legacyHeaders: false, handler });
 export const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: env.AUTH_RATE_LIMIT_MAX, standardHeaders: 'draft-8', legacyHeaders: false, handler });
+export const otpLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, handler });
+export const mpinLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, handler });
 export const paymentLimiter = rateLimit({ windowMs: 10 * 60_000, limit: env.PAYMENT_RATE_LIMIT_MAX, standardHeaders: 'draft-8', legacyHeaders: false, handler });

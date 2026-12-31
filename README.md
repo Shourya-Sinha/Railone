@@ -26,9 +26,10 @@ A full-stack demo with an installable PWA and a separate bare React Native clien
 - **Station search:** dataset-backed autocomplete by name, city or code, with codes shown beside names. Popular stations, recent searches (localStorage) and graceful handling of unknown stations. The PWA and native client cache the sample station catalog for offline selection.
 - **Ticket detail:** a compact ticket card with the persisted booking reference, route, passenger counts, ticket/train type, class and fare, plus the actual booking status and server-provided validity. It includes stable display-only demo codes and a five-minute countdown that expires without changing the booking; no QR code is shown. The ticket is print-friendly, has a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview, and carries the disclaimer **“DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL.”**
 - **My tickets** (active/past), **booking history** (filters), and a **wallet** with demo top-ups and a transaction ledger.
-- **Offline-first mutations:** web uses IndexedDB and mobile uses AsyncStorage + NetInfo for account-scoped pending/syncing/synced/rejected queue states. Booking requests remain drafts—not tickets—and cached fare estimates are not approved; the server validates and calculates the amount before payment. Cancellation stays pending until accepted. Payments, wallet/top-ups and password changes remain online-only.
-- **Welcome landing page** for unauthenticated web/native launches: sign in, create a demo account, or open a limited read-only guest preview. The layout follows the supplied light-blue welcome-page reference while keeping RailwayOne Pro's independent demo branding; no unsupported phone-OTP or third-party railway sign-in is implied.
-- **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and **login/register**. The prototype notice appears at login and each demo ticket includes an explicit non-travel disclaimer.
+- **Offline-first mutations:** web uses IndexedDB and mobile uses AsyncStorage + NetInfo for account-scoped pending/syncing/synced/rejected queue states. Booking requests remain drafts—not tickets—and cached fare estimates are not approved; the server validates and calculates the amount before payment. Cancellation stays pending until accepted. Payments, wallet/top-ups, OTP verification, mPIN reset and all sign-in remain online-only.
+- **Phone/mPIN entry:** the unauthenticated web/native startup uses the RailOne six-digit mPIN screen for a remembered account, with a phone-entry path for a different user, OTP-based mPIN reset, and phone/OTP/mPIN registration. The development OTP is printed to the API server terminal only; there is no SMS provider, so phone signup and mPIN reset stay unavailable in production until delivery is configured.
+- **Biometrics:** mobile can protect an explicitly saved mPIN in the platform keychain and still submits it to the server for verification. Browser biometric sign-in is visibly unavailable until a server-verified browser credential flow is configured; the UI never fakes a successful biometric check.
+- **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and a legacy email/password sign-in route for seeded/admin accounts. The prototype notice appears at login and each demo ticket includes an explicit non-travel disclaimer.
 - Skeleton loaders, empty and error states, inline validation, toasts, accessible forms (labels, `aria-*`, keyboard listbox, 44px+ touch targets, focus rings) and reduced-motion support.
 
 **Admin console** (`/admin`, role `ADMIN` only):
@@ -41,8 +42,9 @@ A full-stack demo with an installable PWA and a separate bare React Native clien
 
 **Backend:**
 - REST API with zod validation and a consistent error shape `{ error: { code, message, details?, requestId } }`.
-- scrypt password hashing and httpOnly session cookies (only an HMAC of the token is stored).
-- RBAC middleware, CSRF header check, Helmet CSP, and rate limiting (global, auth and payments).
+- scrypt password hashing and httpOnly session cookies (only an HMAC of the token is stored); six-digit mPINs are HMAC-peppered with `SESSION_SECRET` before scrypt hashing.
+- Development-only, in-memory phone OTP challenges (five-minute expiry, five attempts, single use) with masked phone + code logging to the API terminal. OTPs are not returned in development responses, and production requests fail closed until an SMS provider is configured.
+- RBAC middleware, CSRF header check, Helmet CSP, and rate limiting (global, auth, OTP, mPIN and payments).
 - **Server-side fare calculation** from a clearly versioned demo fare table.
 - Payment simulator, audit logging, error logging (server and client), Prisma migrations and an idempotent seed.
 - Durable idempotency receipts for offline-capable booking creation, profile patches and cancellation requests; receipt and domain response persist transactionally per account/key, with mismatched key reuse rejected.
@@ -85,14 +87,9 @@ npm run dev:server
 npm run dev:web
 ```
 
-Open **http://localhost:5173** to see the welcome screen. Choose **Registered user → Login here** to open the email/password form at `/sign-in`; the former `/login` URL also opens the welcome screen. The sign-in form has one-tap buttons for these seeded accounts:
+Open **http://localhost:5173** to see the RailOne mPIN entry screen. The seeded traveller can sign in using phone `9876543210` and mPIN `123456` (configured by `SEED_DEMO_PHONE` / `SEED_DEMO_MPIN`). After a successful sign-in, the browser remembers only the display name and phone; it never saves the mPIN. Use **Different User?** to enter another phone. New users register with a phone number, request a demo OTP, read that code in the API server terminal, then verify it and set an mPIN. The OTP is not texted.
 
-| Role | Email | Password |
-|---|---|---|
-| Traveller | `demo@railwayone.dev` | `Demo@12345` |
-| Admin | `admin@railwayone.dev` | `Admin@12345` |
-
-(These come from the `SEED_*` variables in `.env`. Change them for any shared deployment.)
+The seeded admin remains available through **Email / administrator sign-in** at `/legacy-sign-in` using `admin@railwayone.dev` / `Admin@12345`. This older password path is retained for admin/legacy accounts; mPIN accounts use the phone flow above. Change all seeded values before any shared deployment.
 
 ### Production-style run (single port)
 
@@ -207,12 +204,13 @@ Edit or replace `server/data/stations.sample.json`. It must conform to `stations
 | `FRAME_ANCESTORS` | CSP `frame-ancestors` (default `'self'`) |
 | `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX`, `PAYMENT_RATE_LIMIT_MAX` | Rate-limit budgets |
 | `WEB_DIST_DIR` | Built web app served by Express (default `../web/dist`) |
-| `SEED_DEMO_*`, `SEED_ADMIN_*` | Credentials for the seeded demo accounts |
+| `SEED_DEMO_*`, `SEED_ADMIN_*` | Credentials for the seeded demo accounts; `SEED_DEMO_PHONE` / `SEED_DEMO_MPIN` enable the traveller mPIN demo login |
 | `DATABASE_URL_TEST` | Optional separate database for integration tests |
 
 ## Security notes
 - No secrets are hard-coded: config is validated at boot, and `.env` is git-ignored.
-- Passwords use scrypt with a per-user salt. Changing a password revokes other sessions. Disabled users lose their sessions.
+- Passwords and mPINs use scrypt with a per-value salt; mPIN input is HMAC-peppered with `SESSION_SECRET` first. Disabled users cannot start new sessions.
+- Mobile biometric opt-in uses `react-native-keychain` with current-set biometric access control and device-only accessibility. The unlocked mPIN is sent to the server for normal verification; it is never stored in AsyncStorage. A biometric reset or unavailable authenticator is reported rather than treated as success.
 - Cookies are `httpOnly` and `SameSite=Lax`, with `Secure` configurable. Mutations also require the `X-RW1-Client` header.
 - Helmet sets a strict CSP (no third-party origins). Request bodies are limited to 32 KB.
 - Payment card data is never stored beyond the last 4 digits, and no real payment provider is contacted.

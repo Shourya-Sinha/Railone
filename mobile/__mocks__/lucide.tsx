@@ -6,7 +6,9 @@ function Icon({ accessibilityLabel = 'icon' }: { accessibilityLabel?: string }) 
 }
 
 export const Activity = Icon;
+export const ArrowRight = Icon;
 export const Bell = Icon;
+export const Fingerprint = Icon;
 export const CalendarDays = Icon;
 export const CheckCheck = Icon;
 export const ChevronRight = Icon;
@@ -22,6 +24,7 @@ export const MapPin = Icon;
 export const Menu = Icon;
 export const Radio = Icon;
 export const Search = Icon;
+export const ScanFace = Icon;
 export const Shield = Icon;
 export const Ticket = Icon;
 export const TrainFront = Icon;

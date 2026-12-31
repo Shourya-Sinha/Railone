@@ -1,23 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { GuestPreviewPage, WelcomePage } from '../Welcome';
 
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({
+    rememberedAccount: null,
+    loginMpin: vi.fn(),
+    requestPhoneOtp: vi.fn(),
+    resetMpin: vi.fn(),
+  }),
+}));
+
 describe('welcome and guest entry pages', () => {
-  it('offers sign-in, email/password registration, and a read-only guest preview', () => {
+  it('starts on the RailOne phone/mPIN screen with registration and read-only guest choices', () => {
     render(<MemoryRouter><WelcomePage /></MemoryRouter>);
-    expect(screen.getByRole('heading', { name: /new user registration/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /registered user.*login here/i })).toHaveAttribute('href', '/sign-in');
-    expect(screen.getByRole('link', { name: /create a demo account with name, email, and password/i })).toHaveAttribute('href', '/register');
-    expect(screen.getByRole('link', { name: /continue as guest, read-only preview/i })).toHaveAttribute('href', '/guest');
-    expect(screen.getByText(/independent demo prototype/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /login using mpin/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/six-digit mpin/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /register with phone/i })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: /guest preview.*read only/i })).toHaveAttribute('href', '/guest');
+    expect(screen.getByRole('switch', { name: /enable biometric login on this device/i })).toBeDisabled();
   });
 
-  it('preserves a safe post-auth destination through sign-in and registration links', () => {
+  it('preserves a safe post-auth destination through registration', () => {
     render(<MemoryRouter initialEntries={['/welcome?next=%2Ftickets%2Fdemo-id']}><WelcomePage /></MemoryRouter>);
-    expect(screen.getByRole('link', { name: /registered user.*login here/i })).toHaveAttribute('href', '/sign-in?next=%2Ftickets%2Fdemo-id');
-    expect(screen.getByRole('link', { name: /create a demo account with name, email, and password/i })).toHaveAttribute('href', '/register?next=%2Ftickets%2Fdemo-id');
+    expect(screen.getByRole('link', { name: /register with phone/i })).toHaveAttribute('href', '/register?next=%2Ftickets%2Fdemo-id');
   });
 
   it('keeps guest access informational and read-only', () => {

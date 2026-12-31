@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { QrCode, TrainFront, Wallet } from 'lucide-react';
-import { Logo } from '@/components/Logo';
+import { AuthBrand } from '@/components/AuthBrand';
 import { DemoStrip } from '@/components/DemoBanner';
 
 export function AuthLayout({ title, subtitle, children, showDemoWarning = false }: { title: string; subtitle: string; children: ReactNode; showDemoWarning?: boolean }) {
@@ -9,7 +9,7 @@ export function AuthLayout({ title, subtitle, children, showDemoWarning = false 
       {showDemoWarning && <DemoStrip />}
       <main className={`${showDemoWarning ? 'min-h-[calc(100dvh-24px)]' : 'min-h-dvh'} mx-auto flex w-full max-w-xl flex-col px-4 pb-8 pt-5 sm:px-6`}>
         <header className="flex justify-center py-5">
-          <Logo />
+          <AuthBrand compact />
         </header>
 
         <div className="mb-4 text-center">

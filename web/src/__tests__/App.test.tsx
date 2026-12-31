@@ -9,8 +9,13 @@ vi.mock('../hooks/useAuth', () => ({
     loading: false,
     unread: 0,
     onlineAuthenticated: false,
+    rememberedAccount: null,
     login: async () => undefined,
+    loginMpin: async () => undefined,
     register: async () => undefined,
+    requestPhoneOtp: async () => undefined,
+    registerPhone: async () => undefined,
+    resetMpin: async () => undefined,
     logout: async () => undefined,
     refresh: () => undefined,
     updateUser: () => undefined,
@@ -18,14 +23,18 @@ vi.mock('../hooks/useAuth', () => ({
 }));
 
 describe('signed-out entry routing', () => {
-  it('shows the welcome screen at the legacy /login entry URL', () => {
+  it('shows the screenshot-style phone and mPIN screen at the legacy /login entry URL', () => {
     render(<MemoryRouter initialEntries={['/login']}><App /></MemoryRouter>);
-    expect(screen.getByRole('heading', { name: /new user registration/i })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /welcome back/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /login using mpin/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/six-digit mpin/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /different user/i })).not.toBeInTheDocument();
   });
 
-  it('keeps the email/password form on the explicit sign-in route', () => {
-    render(<MemoryRouter initialEntries={['/sign-in']}><App /></MemoryRouter>);
+  it('keeps the mPIN screen on /sign-in and preserves email/admin access separately', () => {
+    const { unmount } = render(<MemoryRouter initialEntries={['/sign-in']}><App /></MemoryRouter>);
+    expect(screen.getByRole('heading', { name: /login using mpin/i })).toBeInTheDocument();
+    unmount();
+    render(<MemoryRouter initialEntries={['/legacy-sign-in']}><App /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });

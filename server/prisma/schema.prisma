@@ -52,10 +52,11 @@ enum PaymentMethod {
 
 model User {
   id                 String    @id @default(cuid())
-  email              String    @unique
+  email              String?   @unique
   name               String
-  phone              String?
-  passwordHash       String
+  phone              String?   @unique
+  passwordHash       String?
+  mpinHash           String?
   role               Role      @default(USER)
   disabled           Boolean   @default(false)
   walletBalancePaise Int       @default(0)

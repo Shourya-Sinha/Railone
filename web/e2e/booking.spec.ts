@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { DEMO_STATE, pickStation } from './fixtures';
-
-test.use({ storageState: DEMO_STATE });
+import { pickStation, signInDemo } from './fixtures';
 
 test('unreserved: journey → train type → passengers → review → simulated UPI payment → DEMO ticket → cancel', async ({ page }) => {
+  await page.goto('/');
+  await signInDemo(page);
   await page.goto('/unreserved');
   await expect(page.getByRole('heading', { name: /unreserved/i })).toBeVisible();
 
@@ -73,6 +73,8 @@ test('unreserved: journey → train type → passengers → review → simulated
 });
 
 test('platform ticket: declined test card then wallet payment', async ({ page }) => {
+  await page.goto('/');
+  await signInDemo(page);
   await page.goto('/platform?station=PNBE');
   await expect(page.getByRole('button', { name: /^Station: .*PNBE/ })).toBeVisible();
   await page.getByLabel(/I understand/).check();

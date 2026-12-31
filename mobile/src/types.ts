@@ -7,9 +7,11 @@ export type Role = 'USER' | 'ADMIN';
 
 export interface User {
   id: string;
-  email: string;
+  email: string | null;
   name: string;
   phone: string | null;
+  mpinEnabled?: boolean;
+  passwordEnabled?: boolean;
   role: Role;
   walletBalancePaise: number;
   preferences: {

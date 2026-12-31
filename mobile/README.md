@@ -66,8 +66,10 @@ The current production dependency audit reports five moderate advisories and no 
 
 ## Screens and flows
 
-- Welcome screen on unauthenticated app launch, with sign-in, account creation, and a read-only guest preview; no unsupported phone-OTP or partner login is implied
-- Sign in, account creation, profile editing, password changes, preferences and sign out
+- RailOne-branded six-digit mPIN entry on unauthenticated app launch, with a returning-user greeting, different-user phone entry, mPIN reset and a read-only guest preview
+- Phone registration via a development OTP printed to the API server terminal, followed by server-side OTP verification and six-digit mPIN setup. No SMS provider is configured, so production registration/reset fails closed.
+- Optional native biometric mPIN unlock backed by `react-native-keychain` (current biometric set, device-only storage). Biometrics only unlock the mPIN locally; every sign-in is still verified by the server. No biometric success is simulated.
+- Profile editing, legacy email/password sign-in, preferences and sign out
 - Home shortcuts, unreserved journey fare/booking/review, simulated checkout and test ticket details/cancellation
 - Platform pass estimate, acknowledgement, simulated checkout and ticket details
 - Reserved train search (search-only), PNR sample lookup and fictional running status

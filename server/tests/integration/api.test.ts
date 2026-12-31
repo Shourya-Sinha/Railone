@@ -71,6 +71,31 @@ d('RailwayOne Pro API', () => {
       expect(res.body.error.message).toBe('Incorrect email or password');
     });
 
+    it('registers and signs in a phone account with mPIN, then resets it using an OTP', async () => {
+      const phone = `9${String(Date.now()).slice(-9)}`;
+      const otpResponse = await request(app).post('/api/auth/otp/request').set(H).send({ phone, purpose: 'REGISTER' });
+      expect(otpResponse.status).toBe(202);
+      expect(otpResponse.body.testOtp).toMatch(/^\d{6}$/);
+
+      const agent = request.agent(app);
+      const registered = await agent.post('/api/auth/register-phone').set(H).send({ name: 'Phone User', phone, otp: otpResponse.body.testOtp, mpin: '246810' });
+      expect(registered.status).toBe(201);
+      expect(registered.body.user).toMatchObject({ phone, email: null, mpinEnabled: true, walletBalancePaise: 50_000 });
+      expect(registered.body.user.mpinHash).toBeUndefined();
+      expect((await agent.patch('/api/me').set(H).send({ phone: '9876543211' })).status).toBe(400);
+
+      expect((await agent.post('/api/auth/login-mpin').set(H).send({ phone, mpin: '246811' })).status).toBe(401);
+      const signIn = await agent.post('/api/auth/login-mpin').set(H).send({ phone, mpin: '246810' });
+      expect(signIn.status).toBe(200);
+      expect((await agent.get('/api/auth/me')).body.user.phone).toBe(phone);
+
+      const resetOtp = await request(app).post('/api/auth/otp/request').set(H).send({ phone, purpose: 'RESET_MPIN' });
+      const reset = await request(app).post('/api/auth/mpin/reset').set(H).send({ phone, otp: resetOtp.body.testOtp, mpin: '135790' });
+      expect(reset.status).toBe(200);
+      expect((await request(app).post('/api/auth/login-mpin').set(H).send({ phone, mpin: '246810' })).status).toBe(401);
+      expect((await request(app).post('/api/auth/login-mpin').set(H).send({ phone, mpin: '135790' })).status).toBe(200);
+    });
+
     it('requires authentication for protected routes', async () => {
       expect((await request(app).get('/api/bookings')).status).toBe(401);
       expect((await request(app).get('/api/wallet')).status).toBe(401);

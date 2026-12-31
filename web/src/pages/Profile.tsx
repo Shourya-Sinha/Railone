@@ -107,7 +107,7 @@ export default function ProfilePage() {
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">RailwayOne Pro · Demo account</p>
             <p className="mt-0.5 truncate text-lg font-extrabold text-[#182c5d]">{user.name}</p>
-            <p className="truncate text-xs text-slate-500">{user.email}</p>
+            <p className="truncate text-xs text-slate-500">{user.email ?? 'Phone sign-in account'}</p>
           </div>
           <Link to="#personal" className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-white px-3 text-[11px] font-bold text-brand-700 shadow-sm">Edit <ChevronRight className="size-3.5" /></Link>
         </div>
@@ -160,8 +160,8 @@ export default function ProfilePage() {
         <div className="mb-4 flex items-center gap-2"><Badge tone={user.role === 'ADMIN' ? 'saffron' : 'blue'}>{user.role === 'ADMIN' ? 'Administrator' : 'Demo traveller'}</Badge><span className="text-xs text-slate-400">Member since {fmtDate(user.createdAt)}</span></div>
         <form onSubmit={submitProfile} noValidate className="space-y-4">
           <TextField label="Full name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} autoComplete="name" />
-          <TextField label="Email" value={user.email} disabled hint="Email cannot be changed in this demo" />
-          <TextField label="Mobile number" optional inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} error={errors.phone} />
+          <TextField label="Email" value={user.email ?? ''} disabled hint={user.email ? 'Email cannot be changed in this demo' : 'No email is attached to this phone-only account'} />
+          <TextField label="Mobile number" optional inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} error={errors.phone} disabled={user.mpinEnabled} hint={user.mpinEnabled ? 'This verified phone is used for mPIN sign-in and cannot be changed here.' : undefined} />
           <Button type="submit" loading={save.isPending && !!save.variables && 'name' in (save.variables as object)}>Save changes</Button>
         </form>
       </Card>
@@ -187,13 +187,18 @@ export default function ProfilePage() {
       </Card>
 
       <Card id="password" className="scroll-mt-20 p-4 md:p-5">
-        <SectionTitle>Change password</SectionTitle>
-        <form onSubmit={submitPw} noValidate className="space-y-4">
-          <TextField label="Current password" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} error={pwErrors.currentPassword} />
-          <TextField label="New password" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} error={pwErrors.newPassword} hint="8+ characters with a letter and a number" />
-          {changePw.isError && !Object.keys(pwErrors).length && <Alert tone="error">{(changePw.error as Error).message}</Alert>}
-          <Button type="submit" variant="secondary" loading={changePw.isPending}>Update password</Button>
-        </form>
+        {user.passwordEnabled ? <>
+          <SectionTitle>Change password</SectionTitle>
+          <form onSubmit={submitPw} noValidate className="space-y-4">
+            <TextField label="Current password" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} error={pwErrors.currentPassword} />
+            <TextField label="New password" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} error={pwErrors.newPassword} hint="8+ characters with a letter and a number" />
+            {changePw.isError && !Object.keys(pwErrors).length && <Alert tone="error">{(changePw.error as Error).message}</Alert>}
+            <Button type="submit" variant="secondary" loading={changePw.isPending}>Update password</Button>
+          </form>
+        </> : <>
+          <SectionTitle>mPIN sign-in</SectionTitle>
+          <p className="text-sm leading-relaxed text-slate-600">This account signs in with a phone number and six-digit mPIN. To reset the mPIN, sign out and use <strong>Reset mPIN?</strong> on the entry screen.</p>
+        </>}
       </Card>
 
       <Card id="install" className="scroll-mt-20 p-4 md:p-5">
