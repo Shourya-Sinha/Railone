@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StatusBar, Text, View } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -22,27 +22,46 @@ import { CheckoutScreen, HistoryScreen, PnrScreen, PlatformScreen, RunningStatus
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
+const ServicesVisibilityContext = React.createContext(true);
 const navTheme = {
   ...DefaultTheme,
   colors: { ...DefaultTheme.colors, background: COLORS.canvas, card: COLORS.white, primary: COLORS.brand, text: COLORS.ink, border: COLORS.line },
 };
 
+function HomeTabScreen() {
+  const showServices = React.useContext(ServicesVisibilityContext);
+  return <HomeScreen showServices={showServices} />;
+}
+
 function TabNavigator() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [servicesVisible, setServicesVisible] = useState(true);
+
   return (
-    <Tabs.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: 'white',
-        tabBarInactiveTintColor: 'rgba(255,255,255,0.72)',
-        tabBarStyle: { height: 68, paddingTop: 5, paddingBottom: 6, backgroundColor: '#0867F5', borderTopColor: '#0867F5' },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
-      }}
-    >
-      <Tabs.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Home', tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }} />
-      <Tabs.Screen name="Tickets" component={TicketsScreen} options={{ tabBarLabel: 'My Bookings', tabBarIcon: ({ color, size }) => <Ticket color={color} size={size} />, tabBarStyle: { display: 'none' } }} />
-      <Tabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'You', tabBarIcon: ({ color, size }) => <UserRound color={color} size={size} /> }} />
-      <Tabs.Screen name="More" component={MoreScreen} options={{ tabBarLabel: 'Menu', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }} />
-    </Tabs.Navigator>
+    <View style={{ flex: 1 }}>
+      <ServicesVisibilityContext.Provider value={servicesVisible}>
+        <Tabs.Navigator
+          screenOptions={{
+            headerShown: false,
+            tabBarActiveTintColor: 'white',
+            tabBarInactiveTintColor: 'rgba(255,255,255,0.72)',
+            tabBarStyle: { height: 68, paddingTop: 5, paddingBottom: 6, backgroundColor: '#0867F5', borderTopColor: '#0867F5' },
+            tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
+          }}
+        >
+          <Tabs.Screen name="Home" component={HomeTabScreen} options={{ tabBarLabel: 'Home', tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }} />
+          <Tabs.Screen name="Tickets" component={TicketsScreen} options={{ tabBarLabel: 'My Bookings', tabBarIcon: ({ color, size }) => <Ticket color={color} size={size} />, tabBarStyle: { display: 'none' } }} />
+          <Tabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'You', tabBarIcon: ({ color, size }) => <UserRound color={color} size={size} /> }} />
+          <Tabs.Screen
+            name="More"
+            component={MoreScreen}
+            listeners={{ tabPress: (event) => { event.preventDefault(); setMenuOpen(true); } }}
+            options={{ tabBarLabel: 'Menu', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }}
+          />
+        </Tabs.Navigator>
+      </ServicesVisibilityContext.Provider>
+      <MoreScreen visible={menuOpen} onClose={() => setMenuOpen(false)} onToggleServices={() => setServicesVisible((value) => !value)} />
+    </View>
   );
 }
 
