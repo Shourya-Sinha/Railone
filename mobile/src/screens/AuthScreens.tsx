@@ -19,13 +19,13 @@ type EntryRoute = 'Login' | 'SignIn';
 const PHONE_RE = /^[6-9]\d{9}$/;
 const PIN_RE = /^\d{6}$/;
 
-function BrandIntro() {
+function BrandIntro({ showPrototype = true }: { showPrototype?: boolean } = {}) {
   return (
     <View style={{ alignItems: 'center', gap: 4, marginTop: 8, marginBottom: 6 }}>
       <Text accessibilityLabel="RailOne" style={{ color: '#202A34', fontSize: 36, letterSpacing: -1.8, fontWeight: '300' }}>
         Rail<Text style={{ fontWeight: '900' }}>One</Text>
       </Text>
-      <Text style={{ color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 2.2 }}>DEMO PROTOTYPE</Text>
+      {showPrototype ? <Text style={{ color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 2.2 }}>DEMO PROTOTYPE</Text> : null}
     </View>
   );
 }
@@ -68,7 +68,8 @@ function biometricName(type: string | null) {
 
 function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigation: NativeStackNavigationProp<RootStackParamList, RouteName> }) {
   const { login, loginMpin, requestPhoneOtp, resetMpin, rememberedAccount } = useAuth();
-  const [differentUser, setDifferentUser] = useState(!rememberedAccount);
+  // Keep the returning-user screen mPIN-only. Phone entry is an explicit account-selection step.
+  const [differentUser, setDifferentUser] = useState(false);
   const [phone, setPhone] = useState(rememberedAccount?.phone ?? '');
   const [mpin, setMpin] = useState('');
   const [mode, setMode] = useState<'MPIN' | 'RESET' | 'PASSWORD'>('MPIN');
@@ -89,6 +90,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
   const [biometryType, setBiometryType] = useState<string | null>(null);
   const [biometricStored, setBiometricStored] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const hasSelectedAccount = differentUser ? PHONE_RE.test(phone) : Boolean(rememberedAccount);
 
   useEffect(() => {
     let alive = true;
@@ -104,7 +106,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
   const handlePhone = (value: string) => {
     const nextPhone = value.replace(/\D/g, '').slice(0, 10);
     if (nextPhone !== phone) {
-      setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setNotice('');
+      setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setNotice(''); setError('');
     }
     setPhone(nextPhone);
   };
@@ -208,11 +210,10 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
   };
 
   const useDifferentUser = () => {
-    setDifferentUser(true); setPhone(''); setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setBiometricEnabled(false); setError(''); setNotice(''); setForgotNotice('');
+    setMode('MPIN'); setDifferentUser(true); setPhone(''); setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setBiometricEnabled(false); setError(''); setNotice(''); setForgotNotice('');
   };
   const useRememberedUser = () => {
-    if (!rememberedAccount) return;
-    setDifferentUser(false); setPhone(rememberedAccount.phone); setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setMode('MPIN'); setBiometricEnabled(Boolean(biometryType && biometricStored)); setError(''); setNotice('');
+    setDifferentUser(false); setPhone(rememberedAccount?.phone ?? ''); setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setMode('MPIN'); setBiometricEnabled(Boolean(rememberedAccount && biometryType && biometricStored)); setError(''); setNotice(''); setForgotNotice('');
   };
 
   const saveServer = async () => {
@@ -229,28 +230,38 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#E9F9FC' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 22, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 22 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={{ gap: 14 }}>
-            <BrandIntro />
+            <BrandIntro showPrototype={false} />
             <Text style={{ marginTop: 20, color: '#354052', fontSize: 27, fontWeight: '900', textAlign: 'center' }}>
               {mode === 'RESET' ? 'Reset your mPIN' : mode === 'PASSWORD' ? 'Email sign in' : 'Login using mPIN'}
             </Text>
             {mode === 'MPIN' ? <Text style={{ marginTop: 12, color: COLORS.muted, fontSize: 18, fontWeight: '400', letterSpacing: 0.3, textAlign: 'center' }}>
-              {rememberedAccount && !differentUser ? `Welcome ${rememberedAccount.name}!` : 'Sign in with your mobile number'}
+              {rememberedAccount && !differentUser
+                ? `Welcome ${rememberedAccount.name.toLocaleUpperCase()}!`
+                : differentUser
+                  ? 'Sign in with your registered mobile number'
+                  : 'Select an account to continue'}
             </Text> : <Muted>{mode === 'RESET' ? 'Verify your mobile number, then choose a new six-digit code.' : 'For the seeded demo administrator or existing email accounts.'}</Muted>}
 
             {mode === 'MPIN' ? <>
               {differentUser ? <Field label="Mobile number" value={phone} onChangeText={handlePhone} keyboardType="phone-pad" maxLength={10} autoComplete="tel" placeholder="10-digit mobile number" /> : null}
-              <View style={{ gap: 16 }}>
-                <Text style={{ color: COLORS.muted, fontSize: 17, textAlign: 'center' }}>Enter mPIN below</Text>
-                <PinSlots value={mpin} onChange={setMpin} label="Six-digit mPIN" disabled={busy} />
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <Pressable accessibilityRole="button" onPress={() => setForgotNotice('Password recovery is not configured in this demo. Use Reset mPIN to verify your phone and choose a new sign-in code.')}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Forgot Password?</Text></Pressable>
-                <Pressable accessibilityRole="button" onPress={() => { setMode('RESET'); setError(''); setNotice(''); setForgotNotice(''); setOtpSent(false); }}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Reset mPIN?</Text></Pressable>
-              </View>
-              {forgotNotice ? <Notice tone="info">{forgotNotice}</Notice> : null}
-              {error ? <Notice tone="error">{error}</Notice> : null}
-              {notice ? <Notice tone="success">{notice}</Notice> : null}
-              <AppButton title="Sign in securely" onPress={() => void submitMpin()} loading={busy} disabled={!PHONE_RE.test(phone) || !PIN_RE.test(mpin)} />
+              {hasSelectedAccount ? <>
+                <View style={{ gap: 16 }}>
+                  <Text style={{ color: COLORS.muted, fontSize: 17, textAlign: 'center' }}>Enter mPIN below</Text>
+                  <PinSlots value={mpin} onChange={setMpin} label="Six-digit mPIN" disabled={busy} />
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <Pressable accessibilityRole="button" onPress={() => setForgotNotice('Password recovery is not configured in this demo. Use Reset mPIN to verify your phone and choose a new sign-in code.')}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Forgot Password?</Text></Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => { setMode('RESET'); setError(''); setNotice(''); setForgotNotice(''); setOtpSent(false); }}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Reset mPIN?</Text></Pressable>
+                </View>
+                {forgotNotice ? <Notice tone="info">{forgotNotice}</Notice> : null}
+                {error ? <Notice tone="error">{error}</Notice> : null}
+                {notice ? <Notice tone="success">{notice}</Notice> : null}
+                <AppButton title="Sign in securely" onPress={() => void submitMpin()} loading={busy} disabled={!PHONE_RE.test(phone) || !PIN_RE.test(mpin)} />
+              </> : <Text style={{ paddingVertical: 20, color: COLORS.muted, fontSize: 14, lineHeight: 21, textAlign: 'center' }}>
+                {differentUser
+                  ? 'Enter the mobile number linked to your existing RailOne account to continue with your mPIN.'
+                  : 'This device has no saved account. Use the account-selection option below, or register a new account.'}
+              </Text>}
             </> : null}
 
             {mode === 'RESET' ? <>
@@ -283,7 +294,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
             </> : null}
           </View>
 
-          {mode === 'MPIN' ? <View style={{ gap: 10 }}>
+          {mode === 'MPIN' && hasSelectedAccount ? <View style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ flex: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#94A3B8' }} />
               <Text style={{ color: COLORS.muted, fontSize: 15, fontWeight: '600' }}>Enable biometric?</Text>
@@ -312,8 +323,12 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
           </View> : null}
 
           <View style={{ alignItems: 'center', gap: 9 }}>
-            {mode === 'MPIN' && rememberedAccount ? <Pressable accessibilityRole="button" onPress={differentUser ? useRememberedUser : useDifferentUser} style={{ minHeight: 46, justifyContent: 'center', paddingHorizontal: 14 }}>
-              <Text style={{ color: '#172B59', fontSize: 17, fontWeight: '900' }}>{differentUser ? `Back to ${rememberedAccount.name}` : 'Different User?'}</Text>
+            {mode === 'MPIN' ? <Pressable accessibilityRole="button" onPress={differentUser ? useRememberedUser : useDifferentUser} style={{ minHeight: 46, justifyContent: 'center', paddingHorizontal: 14 }}>
+              <Text style={{ color: '#172B59', fontSize: 17, fontWeight: '900' }}>
+                {differentUser
+                  ? rememberedAccount ? `Back to ${rememberedAccount.name}` : 'Back to sign in'
+                  : rememberedAccount ? 'Different User?' : 'Sign in with phone number'}
+              </Text>
             </Pressable> : null}
             {mode === 'MPIN' ? <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Register')} style={{ minHeight: 42, justifyContent: 'center' }}>
               <Text style={{ color: COLORS.brandDark, fontSize: 14, fontWeight: '800' }}>New here? Register with phone</Text>
