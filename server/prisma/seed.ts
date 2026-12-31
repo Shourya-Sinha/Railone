@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient, type BookingStatus, type Prisma, type TrainType } from '@prisma/client';
-import { hashPassword } from '../src/lib/password.js';
+import { hashMpin, hashPassword } from '../src/lib/password.js';
 import { calculatePlatformFare, calculateRefund, calculateUnreservedFare } from '../src/domain/fare.js';
 import { demoRailDistanceKm } from '../src/domain/geo.js';
 import { buildQrPayload } from '../src/domain/qr.js';
@@ -43,12 +43,13 @@ async function seedStations() {
   console.log(`[seed] ${doc.stations.length} stations from dataset ${doc.version}`);
 }
 
-async function upsertUser(email: string, password: string, name: string, role: 'USER' | 'ADMIN', walletPaise: number, phone?: string) {
+async function upsertUser(email: string, password: string, name: string, role: 'USER' | 'ADMIN', walletPaise: number, phone?: string, mpin?: string) {
   const passwordHash = await hashPassword(password);
+  const mpinHash = mpin ? await hashMpin(mpin) : null;
   return prisma.user.upsert({
     where: { email },
-    create: { email, name, role, passwordHash, walletBalancePaise: walletPaise, phone: phone ?? null, preferences: { language: 'en', notifyBookings: true, defaultTrainType: 'EXPRESS', paperlessTicket: true } },
-    update: { passwordHash, role, disabled: false },
+    create: { email, name, role, passwordHash, mpinHash, walletBalancePaise: walletPaise, phone: phone ?? null, preferences: { language: 'en', notifyBookings: true, defaultTrainType: 'EXPRESS', paperlessTicket: true } },
+    update: { passwordHash, ...(phone !== undefined ? { phone } : {}), ...(mpinHash ? { mpinHash } : {}), role, disabled: false },
   });
 }
 
@@ -110,7 +111,7 @@ async function main() {
   const byCode = new Map(stations.map((s) => [s.code, s]));
   const st = (c: string) => byCode.get(c)!;
 
-  const demo = await upsertUser(requireEnv('SEED_DEMO_EMAIL'), requireEnv('SEED_DEMO_PASSWORD'), 'Aarav Sharma', 'USER', 250_000, '9876543210');
+  const demo = await upsertUser(requireEnv('SEED_DEMO_EMAIL'), requireEnv('SEED_DEMO_PASSWORD'), 'Aarav Sharma', 'USER', 250_000, process.env.SEED_DEMO_PHONE ?? '9876543210', process.env.SEED_DEMO_MPIN ?? '123456');
   await upsertUser(requireEnv('SEED_ADMIN_EMAIL'), requireEnv('SEED_ADMIN_PASSWORD'), 'Demo Administrator', 'ADMIN', 0);
   console.log('[seed] demo + admin accounts ready');
 

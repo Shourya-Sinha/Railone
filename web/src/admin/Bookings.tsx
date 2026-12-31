@@ -5,14 +5,14 @@ import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Sheet } from '@/components/ui/Sheet';
 import { AdminPageTitle, DataTable, FilterSelect, Mono, Toolbar, useAdminList, type Column } from './shared';
 
-type AdminBooking = Booking & { user: { email: string; name: string } };
+type AdminBooking = Booking & { user: { email: string | null; name: string } };
 
 export default function BookingsPage() {
   const [sel, setSel] = useState<AdminBooking | null>(null);
   const { query, q, setQ, filters, setFilter, setPage } = useAdminList<{ bookings: AdminBooking[] }>('bookings', ['status', 'type']);
   const cols: Column<AdminBooking>[] = [
     { key: 'ref', header: 'Booking', cell: (b) => <div><Mono>{b.bookingRef}</Mono><p className="text-xs text-slate-500">{fmtDateTime(b.createdAt)}</p></div> },
-    { key: 'user', header: 'User', cell: (b) => <span className="text-xs">{b.user.email}</span> },
+    { key: 'user', header: 'User', cell: (b) => <span className="text-xs">{b.user.email ?? 'Phone-only account'}</span> },
     { key: 'type', header: 'Type', cell: (b) => <Badge tone={b.type === 'PLATFORM' ? 'slate' : 'blue'}>{b.type === 'PLATFORM' ? 'Platform' : 'Unreserved'}</Badge> },
     { key: 'route', header: 'Route', cell: (b) => <span className="font-semibold">{b.source.code}{b.destination && ` → ${b.destination.code}`}</span> },
     { key: 'date', header: 'Journey', cell: (b) => fmtDate(b.journeyDate) },
@@ -33,7 +33,7 @@ export default function BookingsPage() {
         {sel && (
           <dl className="divide-y divide-slate-100">
             {row('Status', <StatusBadge status={sel.status} validUntil={sel.validUntil} />)}
-            {row('User', `${sel.user.name} (${sel.user.email})`)}
+            {row('User', `${sel.user.name} (${sel.user.email ?? 'Phone-only account'})`)}
             {row('Type', sel.type)}
             {row('From', `${sel.source.name} (${sel.source.code})`)}
             {sel.destination && row('To', `${sel.destination.name} (${sel.destination.code})`)}

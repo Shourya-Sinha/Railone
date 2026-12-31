@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import { env } from '../config/env.js';
 
 const scrypt = promisify(crypto.scrypt) as (pw: crypto.BinaryLike, salt: crypto.BinaryLike, keylen: number, opts: crypto.ScryptOptions) => Promise<Buffer>;
 
@@ -23,4 +24,23 @@ export async function verifyPassword(password: string, stored: string): Promise<
     N: Number(N), r: Number(r), p: Number(p), maxmem: 64 * 1024 * 1024,
   });
   return key.length === expected.length && crypto.timingSafeEqual(key, expected);
+}
+
+/**
+ * A six-digit mPIN has low entropy. Pepper it with a server-only secret before
+ * applying the same salted scrypt password hash so a database-only leak cannot
+ * be brute-forced offline without the server secret.
+ */
+function pepperMpin(mpin: string): string {
+  return crypto.createHmac('sha256', env.SESSION_SECRET).update(`railwayone-mpin-v1:${mpin}`).digest('hex');
+}
+
+export async function hashMpin(mpin: string): Promise<string> {
+  if (!/^\d{6}$/.test(mpin)) throw new Error('mPIN must be exactly six digits');
+  return hashPassword(pepperMpin(mpin));
+}
+
+export async function verifyMpin(mpin: string, stored: string): Promise<boolean> {
+  if (!/^\d{6}$/.test(mpin)) return false;
+  return verifyPassword(pepperMpin(mpin), stored);
 }

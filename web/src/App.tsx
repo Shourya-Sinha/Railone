@@ -5,6 +5,7 @@ import { safeNext } from './lib/safeNext';
 import { AppShell } from './components/AppShell';
 import { LogoMark } from './components/Logo';
 import { LoginPage } from './pages/Login';
+import { LegacyLoginPage } from './pages/LegacyLogin';
 import { RegisterPage } from './pages/Register';
 import { GuestPreviewPage, WelcomePage } from './pages/Welcome';
 import { HomePage } from './pages/Home';
@@ -67,9 +68,10 @@ export function App() {
     <Routes>
       <Route path="/welcome" element={<GuestOnly><WelcomePage /></GuestOnly>} />
       <Route path="/guest" element={<GuestOnly><GuestPreviewPage /></GuestOnly>} />
-      {/* Keep old login-entry URLs landing on the welcome screen; the form is a deliberate next step. */}
-      <Route path="/login" element={<GuestOnly><WelcomePage /></GuestOnly>} />
+      {/* All entry URLs land on the phone/mPIN first screen; email/password remains for legacy/admin accounts. */}
+      <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/sign-in" element={<GuestOnly><LoginPage /></GuestOnly>} />
+      <Route path="/legacy-sign-in" element={<GuestOnly><LegacyLoginPage /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
       <Route path="/admin/*" element={<RequireAuth role="ADMIN"><Suspense fallback={<Splash />}><AdminApp /></Suspense></RequireAuth>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>

@@ -65,7 +65,7 @@ export function ProfileScreen() {
     <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Profile & settings</Text>
     <Panel>
       <Text style={{ color: COLORS.brandDark, fontSize: 18, fontWeight: '900' }}>{user.name}</Text>
-      <Muted>{user.email} · {user.role === 'ADMIN' ? 'Administrator' : 'Prototype account'}</Muted>
+      <Muted>{user.email ?? 'Phone sign-in account'} · {user.role === 'ADMIN' ? 'Administrator' : 'Prototype account'}</Muted>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}><Muted>Test wallet balance</Muted><Money paise={user.walletBalancePaise} /></View>
       <AppButton title="Open test wallet" secondary onPress={() => navigation.navigate('Wallet')} />
       <Muted>Member since {formatDate(user.createdAt)}</Muted>
@@ -74,8 +74,9 @@ export function ProfileScreen() {
     <Panel>
       <SectionTitle>Personal details</SectionTitle>
       <Field label="Full name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={80} />
-      <Field label="Email" value={user.email} editable={false} />
-      <Field label="Mobile number (optional)" value={phone} onChangeText={(value) => setPhone(value.replace(/\D/g, '').slice(0, 10))} keyboardType="phone-pad" maxLength={10} placeholder="10-digit Indian number" />
+      <Field label="Email" value={user.email ?? ''} editable={false} />
+      <Field label="Mobile number" value={phone} onChangeText={(value) => setPhone(value.replace(/\D/g, '').slice(0, 10))} keyboardType="phone-pad" maxLength={10} editable={!user.mpinEnabled} placeholder="10-digit Indian number" />
+      {user.mpinEnabled ? <Muted>Phone is the verified mPIN sign-in identifier. Use a verified phone-change flow to update it.</Muted> : null}
       <AppButton title="Save profile" onPress={() => void saveProfile()} loading={busy} />
     </Panel>
 
@@ -96,10 +97,15 @@ export function ProfileScreen() {
     </Panel>
 
     <Panel>
-      <SectionTitle>Change password</SectionTitle>
-      <Field label="Current password" value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry autoComplete="current-password" />
-      <Field label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoComplete="new-password" placeholder="8+ characters, one letter and one number" />
-      <AppButton title="Update password" secondary onPress={() => void changePassword()} loading={busy} />
+      {user.passwordEnabled ? <>
+        <SectionTitle>Change password</SectionTitle>
+        <Field label="Current password" value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry autoComplete="current-password" />
+        <Field label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoComplete="new-password" placeholder="8+ characters, one letter and one number" />
+        <AppButton title="Update password" secondary onPress={() => void changePassword()} loading={busy} />
+      </> : <>
+        <SectionTitle>mPIN sign-in</SectionTitle>
+        <Muted>To reset this phone account’s mPIN, sign out and choose Reset mPIN? on the entry screen.</Muted>
+      </>}
     </Panel>
 
     <Panel>

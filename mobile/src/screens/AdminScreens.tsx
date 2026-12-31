@@ -6,11 +6,11 @@ import { AppButton, COLORS, Counter, Field, formatDateTime, Loading, Money, Mute
 
 interface AdminPageResponse<T> { meta: PageMeta; [key: string]: T | PageMeta }
 type AdminUser = {
-  id: string; name: string; email: string; phone: string | null; role: 'USER' | 'ADMIN'; disabled: boolean;
+  id: string; name: string; email: string | null; phone: string | null; role: 'USER' | 'ADMIN'; disabled: boolean;
   walletBalancePaise: number; bookings: number; lastLoginAt: string | null; createdAt: string;
 };
-type AdminBooking = Booking & { user: { email: string; name: string } };
-type AdminTransaction = Transaction & { user: { email: string }; booking: { bookingRef: string } | null };
+type AdminBooking = Booking & { user: { email: string | null; name: string } };
+type AdminTransaction = Transaction & { user: { email: string | null }; booking: { bookingRef: string } | null };
 type AdminStation = Station & { id: number; lat: number; lng: number; isActive: boolean };
 type ErrorRow = { id: string; level: string; source: string; message: string; stack: string | null; path: string | null; method: string | null; status: number | null; requestId: string | null; userId: string | null; createdAt: string };
 type AuditRow = { id: string; action: string; entity: string; entityId: string | null; actorId: string | null; ip: string | null; meta: Record<string, unknown> | null; createdAt: string };
@@ -117,7 +117,7 @@ export function AdminUsersScreen() {
     return `/admin/users?${params.toString()}`;
   }, [page, applied, role, disabled]);
   const { data, error, loading, reload } = useAdminData<{ users: AdminUser[]; meta: PageMeta }>(path);
-  const toggle = (user: AdminUser) => Alert.alert(`${user.disabled ? 'Enable' : 'Disable'} this account?`, `${user.name} · ${user.email}`, [
+  const toggle = (user: AdminUser) => Alert.alert(`${user.disabled ? 'Enable' : 'Disable'} this account?`, `${user.name} · ${user.email ?? user.phone ?? 'Phone-only account'}`, [
     { text: 'Cancel', style: 'cancel' },
     { text: user.disabled ? 'Enable' : 'Disable', style: user.disabled ? 'default' : 'destructive', onPress: () => { void api(`/admin/users/${user.id}`, { method: 'PATCH', body: { disabled: !user.disabled } }).then(reload).catch((reason) => Alert.alert('Update failed', messageOf(reason))); } },
   ]);
@@ -131,7 +131,7 @@ export function AdminUsersScreen() {
     {loading && !data ? <Loading /> : null}
     {data?.users.map((user) => <Panel key={user.id}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text style={{ flex: 1, color: COLORS.ink, fontWeight: '900' }}>{user.name}</Text><Text style={{ color: user.disabled ? COLORS.red : COLORS.green, fontSize: 10, fontWeight: '900' }}>{user.disabled ? 'DISABLED' : 'ENABLED'}</Text></View>
-      <Muted>{user.email} · {user.role}{user.phone ? ` · ${user.phone}` : ''}</Muted>
+      <Muted>{user.email ?? 'Phone-only account'} · {user.role}{user.phone ? ` · ${user.phone}` : ''}</Muted>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Muted>{user.bookings} bookings</Muted><Money paise={user.walletBalancePaise} /></View>
       <Muted>Joined {formatDateTime(user.createdAt)}{user.lastLoginAt ? ` · last login ${formatDateTime(user.lastLoginAt)}` : ''}</Muted>
       <AppButton title={user.disabled ? 'Enable account' : 'Disable account'} secondary compact onPress={() => toggle(user)} />
@@ -159,7 +159,7 @@ export function AdminBookingsScreen() {
     {data?.bookings.map((booking) => <Panel key={booking.id}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text style={{ color: COLORS.brandDark, fontWeight: '900' }}>{booking.bookingRef}</Text><Text style={{ color: COLORS.amber, fontWeight: '900', fontSize: 10 }}>{booking.status.replace(/_/g, ' ')}</Text></View>
       <Text style={{ color: COLORS.ink, fontWeight: '800' }}>{booking.type === 'PLATFORM' ? `${booking.source.code} · Platform entry` : `${booking.source.code} → ${booking.destination?.code}`}</Text>
-      <Muted>{booking.user.name} · {booking.user.email}</Muted>
+      <Muted>{booking.user.name} · {booking.user.email ?? 'Phone-only account'}</Muted>
       <Muted>{booking.passengers} passenger{booking.passengers === 1 ? '' : 's'} · {formatDateTime(booking.createdAt)}</Muted>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Muted>{booking.paymentMethod ?? 'Unpaid'}</Muted><Money paise={booking.totalPaise} /></View>
     </Panel>)}
@@ -188,7 +188,7 @@ export function AdminTransactionsScreen() {
     {data?.transactions.map((transaction) => <Panel key={transaction.id}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text style={{ flex: 1, color: COLORS.brandDark, fontWeight: '900' }}>{transaction.txnRef}</Text><Text style={{ color: transaction.status === 'SUCCESS' ? COLORS.green : COLORS.red, fontWeight: '900', fontSize: 10 }}>{transaction.status}</Text></View>
       <Text style={{ color: COLORS.ink, fontWeight: '800' }}>{transaction.type.replace(/_/g, ' ')} · {transaction.method.replace('DEMO_', 'TEST ')}</Text>
-      <Muted>{transaction.user.email}{transaction.booking ? ` · ${transaction.booking.bookingRef}` : ''}</Muted>
+      <Muted>{transaction.user.email ?? 'Phone-only account'}{transaction.booking ? ` · ${transaction.booking.bookingRef}` : ''}</Muted>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Muted>{formatDateTime(transaction.createdAt)}</Muted><Money paise={transaction.amountPaise} /></View>
       {transaction.failureReason ? <Muted>{transaction.failureReason}</Muted> : null}
     </Panel>)}

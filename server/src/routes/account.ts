@@ -69,6 +69,9 @@ accountRouter.patch('/me', async (req, res) => {
     body,
     async (tx) => {
       const current = await tx.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+      if (body.phone !== undefined && current.mpinHash && body.phone !== current.phone) {
+        throw new AppError(400, 'BAD_REQUEST', 'A phone used for mPIN sign-in cannot be changed here. Use a verified phone-change flow.');
+      }
       const user = await tx.user.update({
         where: { id: current.id },
         data: {
@@ -88,6 +91,9 @@ const PasswordBody = z.object({ currentPassword: z.string().min(1, 'Enter your c
 accountRouter.post('/me/password', async (req, res) => {
   const body = parse(PasswordBody, req.body);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+  if (!user.passwordHash) {
+    throw new AppError(400, 'BAD_REQUEST', 'This account uses phone and mPIN sign-in. Reset the mPIN instead of changing an email password.');
+  }
   if (!(await verifyPassword(body.currentPassword, user.passwordHash))) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Current password is incorrect', { fields: [{ field: 'currentPassword', message: 'Current password is incorrect' }] });
   }

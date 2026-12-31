@@ -11,8 +11,8 @@
 ## Conventions
 
 ### Authentication
-Sessions use an **httpOnly cookie** named `rw1_session`. You get it from `POST /auth/login` or `POST /auth/register`.
-The server stores only an HMAC of the session token. Sessions expire after `SESSION_TTL_HOURS`.
+Sessions use an **httpOnly cookie** named `rw1_session`. You get it from `POST /auth/login`, `/auth/login-mpin`, `/auth/register`, or `/auth/register-phone`.
+The server stores only an HMAC of the session token. Sessions expire after `SESSION_TTL_HOURS`. Phone/mPIN sign-in still requires a live server session; local remembered profile data never authorizes requests.
 
 ### CSRF protection
 Every non-GET request must send the header **`X-RW1-Client: web`** (any non-empty value works).
@@ -50,7 +50,9 @@ List endpoints accept `page` (default 1) and `pageSize` (default 20, max 100). T
 | Scope | Default |
 |---|---|
 | All `/api` | `RATE_LIMIT_MAX` = 600 per 15 min |
-| `/auth/login`, `/auth/register`, `/client-errors` | `AUTH_RATE_LIMIT_MAX` = 30 per 15 min |
+| `/auth/login`, `/auth/register`, `/auth/register-phone`, `/auth/otp/request`, `/auth/mpin/reset`, `/client-errors` | `AUTH_RATE_LIMIT_MAX` = 30 per 15 min |
+| `/auth/otp/request` | 5 per 15 min, per IP |
+| `/auth/login-mpin`, `/auth/mpin/reset` | 30 mPIN requests per 15 min, per IP; mPIN login also locks out a phone after five failures for 15 min |
 | `/bookings/:id/pay`, `/wallet/topup` | `PAYMENT_RATE_LIMIT_MAX` = 60 per 10 min |
 
 Responses carry IETF `RateLimit` / `RateLimit-Policy` headers.
@@ -66,12 +68,16 @@ Responses carry IETF `RateLimit` / `RateLimit-Policy` headers.
 ## Auth
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/auth/register` | `{ name, email, phone?, password }`. The password needs 8+ characters with a letter and a number; the phone is a 10-digit Indian mobile number. | `201 { user }` and sets the cookie |
-| POST | `/auth/login` | `{ email, password }` | `{ user }` and sets the cookie. Wrong credentials return `401`. |
+| POST | `/auth/otp/request` | `{ phone, purpose: "REGISTER"|"RESET_MPIN" }` | `202 { message }`. In development the OTP is written to the API terminal; SMS delivery is not configured. Production returns `503` until a provider exists. Test mode additionally returns `testOtp` for automated integration tests only. |
+| POST | `/auth/register-phone` | `{ name, phone, otp, mpin, email? }`. Phone and OTP are required; mPIN is exactly six digits. | `201 { user }` and sets the cookie. Development/demo flow only while SMS is unconfigured. |
+| POST | `/auth/login-mpin` | `{ phone, mpin }` | `{ user }` and sets the cookie. Wrong credentials return `401`; repeated attempts are rate-limited/temporarily locked. |
+| POST | `/auth/mpin/reset` | `{ phone, otp, mpin }` | `{ ok: true }`. Requires a single-use reset OTP; disabled in production until SMS delivery is configured. |
+| POST | `/auth/register` | `{ name, email, phone?, password }`. Legacy email/password registration; password needs 8+ characters with a letter and a number. | `201 { user }` and sets the cookie |
+| POST | `/auth/login` | `{ email, password }` | Legacy email/password login for existing/admin accounts. Wrong credentials return `401`. |
 | POST | `/auth/logout` | – | `{ ok: true }` and clears the cookie |
 | GET | `/auth/me` | – | `{ user, unreadNotifications }` |
 
-`user` = `{ id, email, name, phone, role: "USER"|"ADMIN", walletBalancePaise, preferences, createdAt }`
+`user` = `{ id, email: string|null, name, phone, mpinEnabled, passwordEnabled, role: "USER"|"ADMIN", walletBalancePaise, preferences, createdAt }`
 
 ## Stations (public)
 The dataset comes from `server/data/stations.sample.json` and is seeded into the `Station` table.

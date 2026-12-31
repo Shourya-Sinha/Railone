@@ -43,7 +43,7 @@ export default function AdminApp() {
         <div className="px-5 pb-1 pt-6"><Logo light /></div>
         <p className="mb-5 px-5 text-[11px] font-bold uppercase tracking-widest text-saffron-400">Admin console</p>
         <div className="flex-1 overflow-y-auto">{nav}</div>
-        <p className="p-5 text-xs text-slate-400">Signed in as <span className="font-semibold text-slate-200">{user?.email}</span></p>
+        <p className="p-5 text-xs text-slate-400">Signed in as <span className="font-semibold text-slate-200">{user?.email ?? user?.phone ?? 'Phone sign-in'}</span></p>
       </aside>
 
       <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-slate-900 px-2 text-white lg:hidden">
