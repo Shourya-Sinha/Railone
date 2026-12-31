@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Clock, Radio, TrainFront } from 'lucide-react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { api, messageOf } from '../api';
 import { StationPicker, useStations } from './BookingScreens';
@@ -12,7 +12,11 @@ const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function ReservedScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const route = useRoute<RouteProp<RootStackParamList, 'Reserved'>>();
   const { stations, error: stationError } = useStations();
+  const routeFrom = route.params?.from;
+  const routeTo = route.params?.to;
+  const routeDate = route.params?.date;
   const [from, setFrom] = useState<Station | null>(null);
   const [to, setTo] = useState<Station | null>(null);
   const [date, setDate] = useState(() => {
@@ -25,9 +29,13 @@ export function ReservedScreen() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (stations.length && !from) setFrom(stations.find((station) => station.code === 'BKG') ?? stations[0] ?? null);
-    if (stations.length && !to) setTo(stations.find((station) => station.code === 'DNR') ?? stations[1] ?? null);
-  }, [stations, from, to]);
+    if (!stations.length) return;
+    const fromMatch = routeFrom ? stations.find((station) => station.code === routeFrom) : undefined;
+    const toMatch = routeTo ? stations.find((station) => station.code === routeTo) : undefined;
+    setFrom((current) => fromMatch ?? current ?? stations.find((station) => station.code === 'BKG') ?? stations[0] ?? null);
+    setTo((current) => toMatch ?? current ?? stations.find((station) => station.code === 'DNR') ?? stations[1] ?? null);
+    if (routeDate) setDate(routeDate);
+  }, [stations, routeFrom, routeTo, routeDate]);
 
   const searchTrains = async () => {
     if (!from || !to) { setError('Choose both stations.'); return; }

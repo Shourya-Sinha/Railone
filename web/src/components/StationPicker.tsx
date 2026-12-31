@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Clock, MapPin, Search, SearchX, Star, X } from 'lucide-react';
+import { Clock, MapPin, Search, SearchX, Star, TrainFront, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { addRecentStation, clearRecentStations, getRecentStations } from '@/lib/recent';
 import type { Station } from '@/lib/types';
@@ -182,8 +182,9 @@ export function StationPickerSheet({ open, onClose, onSelect, title, excludeCode
 }
 
 /** Tappable field that opens the station picker. */
-export function StationField({ label, value, onChange, error, excludeCode, placeholder = 'Select station', id }: { label: string; value: Station | null; onChange: (s: Station) => void; error?: string; excludeCode?: string; placeholder?: string; id?: string }) {
+export function StationField({ label, value, onChange, error, excludeCode, placeholder = 'Select station', id, appearance = 'default' }: { label: string; value: Station | null; onChange: (s: Station) => void; error?: string; excludeCode?: string; placeholder?: string; id?: string; appearance?: 'default' | 'unreserved' }) {
   const [open, setOpen] = useState(false);
+  const unreserved = appearance === 'unreserved';
   return (
     <div>
       <button
@@ -192,17 +193,29 @@ export function StationField({ label, value, onChange, error, excludeCode, place
         onClick={() => setOpen(true)}
         aria-invalid={!!error || undefined}
         aria-label={`${label}: ${value ? `${value.name} (${value.code})` : 'not selected'}`}
-        className={clsx('flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-slate-50', error && 'bg-red-50/60')}
+        className={clsx('flex w-full items-center gap-3 text-left transition', unreserved ? 'min-h-[58px] rounded-none px-0 py-1 hover:bg-transparent' : 'rounded-xl px-1 py-2 hover:bg-slate-50', error && 'bg-red-50/60')}
       >
+        {unreserved && <TrainFront className="size-7 shrink-0 text-[#777a7e]" aria-hidden />}
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
-          {value ? (
-            <span className="mt-0.5 flex items-baseline gap-2">
-              <span className="text-2xl font-extrabold tracking-tight text-slate-900">{value.code}</span>
-              <span className="truncate text-sm text-slate-600">{value.name}</span>
-            </span>
+          {unreserved ? (
+            <>
+              <span className="block text-[14px] font-medium text-[#5c9eaa]">{label}</span>
+              <span className={clsx('mt-0.5 block truncate text-[15px] tracking-wide', value ? 'font-semibold text-slate-700' : 'text-[#c4c9ce]')}>
+                {value ? `${value.name.toLocaleUpperCase()}, ${value.code}` : placeholder}
+              </span>
+            </>
           ) : (
-            <span className="mt-0.5 block text-lg font-semibold text-slate-400">{placeholder}</span>
+            <>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
+              {value ? (
+                <span className="mt-0.5 flex items-baseline gap-2">
+                  <span className="text-2xl font-extrabold tracking-tight text-slate-900">{value.code}</span>
+                  <span className="truncate text-sm text-slate-600">{value.name}</span>
+                </span>
+              ) : (
+                <span className="mt-0.5 block text-lg font-semibold text-slate-400">{placeholder}</span>
+              )}
+            </>
           )}
         </span>
       </button>

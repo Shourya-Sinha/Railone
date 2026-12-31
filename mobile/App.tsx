@@ -18,7 +18,7 @@ import { HelpScreen } from './src/screens/HelpScreen';
 import { WalletScreen } from './src/screens/WalletScreen';
 import { ReservedScreen } from './src/screens/ReservedScreen';
 import { AdminBookingsScreen, AdminHealthScreen, AdminLogsScreen, AdminOverviewScreen, AdminStationsScreen, AdminTransactionsScreen, AdminUsersScreen } from './src/screens/AdminScreens';
-import { CheckoutScreen, HistoryScreen, JourneyScreen, PnrScreen, PlatformScreen, RunningStatusScreen, TicketScreen, TicketsScreen } from './src/screens/BookingScreens';
+import { CheckoutScreen, HistoryScreen, JourneyScreen, PnrScreen, PlatformScreen, RunningStatusScreen, TicketScreen, TicketsScreen, UnreservedJourneyScreen } from './src/screens/BookingScreens';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
@@ -111,6 +111,7 @@ function RootNavigator() {
         <Stack.Screen name="GuestPreview" component={GuestPreviewScreen} options={{ title: 'Guest preview' }} />
       </> : <>
         <Stack.Screen name="MainTabs" component={TabNavigator} options={{ headerShown: false }} />
+        <Stack.Screen name="Unreserved" component={UnreservedJourneyScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Platform" component={PlatformScreen} />
         <Stack.Screen name="Reserved" component={ReservedScreen} />
         <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ presentation: 'modal' }} />

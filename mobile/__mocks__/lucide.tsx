@@ -6,6 +6,7 @@ function Icon({ accessibilityLabel = 'icon' }: { accessibilityLabel?: string }) 
 }
 
 export const Activity = Icon;
+export const ArrowDownUp = Icon;
 export const ArrowRight = Icon;
 export const Bell = Icon;
 export const Fingerprint = Icon;
@@ -20,6 +21,7 @@ export const FileSearch = Icon;
 export const History = Icon;
 export const HeartHandshake = Icon;
 export const Home = Icon;
+export const Info = Icon;
 export const Languages = Icon;
 export const LogOut = Icon;
 export const MapPin = Icon;
@@ -34,3 +36,4 @@ export const Utensils = Icon;
 export const UserRound = Icon;
 export const Users = Icon;
 export const Wallet = Icon;
+export const X = Icon;
