@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowDownUp, ArrowUpRight, Clock, Info, Mic, Search, TrainFront, X } from 'lucide-react-native';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, Clock, Info, Mic, Search, Ticket, TrainFront, X } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -344,7 +344,6 @@ function StepBar({ step }: { step: 'journey' | 'passengers' | 'review' }) {
 
 export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user } = useAuth();
   const { online, onlineAuthenticated, submit } = useOfflineSync();
   const { stations, error: stationError } = useStations();
   const today = useToday();
@@ -353,11 +352,15 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   const [date, setDate] = useState(today);
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
-  const [trainType, setTrainType] = useState<TrainType>(user?.preferences.defaultTrainType ?? 'EXPRESS');
+  const [trainType, setTrainType] = useState<TrainType>('EXPRESS');
   const [step, setStep] = useState<'journey' | 'passengers' | 'review'>('journey');
   const [fare, setFare] = useState<FareQuote | null>(null);
+  const [fareLoading, setFareLoading] = useState(false);
   const [quoteUnavailable, setQuoteUnavailable] = useState(false);
   const [agree, setAgree] = useState(false);
+  const [concessionOpted, setConcessionOpted] = useState(false);
+  const [otherTrainTypesVisible, setOtherTrainTypesVisible] = useState(false);
+  const [fareBreakdownVisible, setFareBreakdownVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -374,13 +377,6 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
     void readRecentJourneys().then((journeys) => { if (alive) setRecentJourneys(journeys); });
     return () => { alive = false; };
   }, []);
-  useEffect(() => {
-    setTrainType(user?.preferences.defaultTrainType ?? 'EXPRESS');
-    setFare(null);
-    setQuoteUnavailable(false);
-    setAgree(false);
-  }, [user?.preferences.defaultTrainType]);
-
   const totalPassengers = adults + children;
   const isBkgShortRoute = !!from && !!to && ((from.code === 'BKG' && BKG_DESTINATIONS.has(to.code)) || (to.code === 'BKG' && BKG_DESTINATIONS.has(from.code)));
 
@@ -393,24 +389,36 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
     return '';
   };
 
-  const getFare = async () => {
-    if (!from || !to) return;
-    if (totalPassengers < 1 || totalPassengers > 4 || adults < 1) {
-      setError('Choose 1–4 passengers, including at least one adult.');
+  useEffect(() => {
+    if (step !== 'passengers' || !from || !to) {
+      setFareLoading(false);
       return;
     }
-    setBusy(true); setError(''); setInfo(''); setFare(null); setQuoteUnavailable(false);
-    try {
-      const response = await api<{ quote: FareQuote }>('/fares/quote', {
-        method: 'POST', body: { type: 'UNRESERVED', from: from.code, to: to.code, journeyDate: date, trainType, adults, children },
-      });
-      setFare(response.quote);
-    } catch (reason) {
-      setError(messageOf(reason));
-      setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+    if (totalPassengers < 1 || totalPassengers > 4 || adults < 1) {
+      setFare(null);
+      setQuoteUnavailable(false);
+      setFareLoading(false);
+      return;
     }
-    finally { setBusy(false); }
-  };
+
+    let alive = true;
+    setFare(null);
+    setFareLoading(true);
+    setQuoteUnavailable(false);
+    setError('');
+    void api<{ quote: FareQuote }>('/fares/quote', {
+      method: 'POST', body: { type: 'UNRESERVED', from: from.code, to: to.code, journeyDate: date, trainType, adults, children },
+    })
+      .then((response) => { if (alive) setFare(response.quote); })
+      .catch((reason) => {
+        if (!alive) return;
+        setError(messageOf(reason));
+        setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+      })
+      .finally(() => { if (alive) setFareLoading(false); });
+
+    return () => { alive = false; };
+  }, [step, from, to, date, trainType, adults, children, totalPassengers, online]);
 
   const createBooking = async () => {
     if (!from || !to || (!fare && !quoteUnavailable && online) || !agree) return;
@@ -425,7 +433,12 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
     finally { setBusy(false); }
   };
 
-  const changed = (update: () => void) => { update(); setFare(null); setQuoteUnavailable(false); setAgree(false); setError(''); setInfo(''); };
+  const changed = (update: () => void) => { update(); setFare(null); setQuoteUnavailable(false); setAgree(false); setFareBreakdownVisible(false); setError(''); setInfo(''); };
+  const continueToReview = () => {
+    if (!fare && !quoteUnavailable && online) return;
+    setError('');
+    setStep('review');
+  };
   const proceedToBooking = async () => {
     const issue = validateJourney();
     setError(issue);
@@ -525,6 +538,145 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
     );
   }
 
+  if (step === 'passengers' && from && to) {
+    const canBookNow = !!fare || quoteUnavailable || !online;
+    return (
+      <View style={{ flex: 1, backgroundColor: 'white' }}>
+        <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: '#0867F5' }}>
+          <View style={{ height: 104, flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 20 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to journey selection" onPress={() => setStep('journey')} style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', alignItems: 'center', justifyContent: 'center' }}>
+              <ArrowLeft size={22} color="white" />
+            </Pressable>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ color: 'white', fontSize: 20, fontWeight: '900', letterSpacing: 0.2 }}>Unreserved Journey</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, marginTop: 2 }}>E-Ticket</Text>
+            </View>
+          </View>
+        </SafeAreaView>
+
+        <View style={{ height: 104, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#EFF9FB', paddingHorizontal: 24 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ color: '#152238', fontSize: 15, fontWeight: '800', letterSpacing: 0.5 }}>{from.name.toLocaleUpperCase()}</Text>
+            <Text style={{ color: '#30363B', fontSize: 13, marginTop: 2 }}>{from.code}</Text>
+          </View>
+          <ArrowRight size={22} color="#B4B9BC" style={{ marginHorizontal: 18 }} />
+          <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
+            <Text numberOfLines={1} style={{ color: '#152238', fontSize: 15, fontWeight: '800', letterSpacing: 0.5 }}>{to.name.toLocaleUpperCase()}</Text>
+            <Text style={{ color: '#30363B', fontSize: 13, marginTop: 2 }}>{to.code}</Text>
+          </View>
+        </View>
+
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 30, paddingTop: 18, paddingBottom: 32 }}>
+          <Text style={{ color: '#4C5054', fontSize: 15, marginBottom: 12 }}>Train Type</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Train Type" style={{ flexDirection: 'row', gap: 10, marginBottom: 22 }}>
+            {([
+              { type: 'EXPRESS' as const, label: 'MAIL/EXP' },
+              { type: 'ORDINARY' as const, label: 'ORDINARY' },
+            ]).map(({ type, label }) => {
+              const selected = trainType === type;
+              return (
+                <Pressable key={type} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => changed(() => setTrainType(type))} style={{ flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: selected ? '#0867F5' : '#D7D7D7', borderRadius: 32, backgroundColor: selected ? '#0867F5' : 'white', paddingHorizontal: 6 }}>
+                  <Text numberOfLines={1} style={{ color: selected ? 'white' : '#7B7E82', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>{label}</Text>
+                </Pressable>
+              );
+            })}
+            <Pressable accessibilityRole="button" accessibilityLabel={trainType === 'SUPERFAST' ? 'Superfast, open other train types' : 'Others'} accessibilityState={{ selected: trainType === 'SUPERFAST' }} onPress={() => setOtherTrainTypesVisible(true)} style={{ flex: 1.05, height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: trainType === 'SUPERFAST' ? '#0867F5' : '#D7D7D7', borderRadius: 32, backgroundColor: trainType === 'SUPERFAST' ? '#0867F5' : 'white', paddingHorizontal: 5 }}>
+              <Text numberOfLines={1} style={{ color: trainType === 'SUPERFAST' ? 'white' : '#7B7E82', fontSize: 11, fontWeight: '700', letterSpacing: 0.3 }}>{trainType === 'SUPERFAST' ? 'SUPERFAST' : 'OTHERS'}</Text>
+              <ChevronDown size={17} color={trainType === 'SUPERFAST' ? 'white' : '#0867F5'} />
+            </Pressable>
+          </View>
+
+          <Text style={{ color: '#4C5054', fontSize: 15, marginBottom: 12 }}>Ticket Type</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Ticket Type" style={{ flexDirection: 'row', gap: 12, marginBottom: 22 }}>
+            <View accessibilityRole="radio" accessibilityState={{ selected: true }} style={{ minWidth: 150, height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 28, backgroundColor: '#0867F5', paddingHorizontal: 20 }}>
+              <Text style={{ color: 'white', fontSize: 13, fontWeight: '700', letterSpacing: 0.6 }}>JOURNEY</Text>
+            </View>
+            {trainType === 'ORDINARY' ? <Pressable accessibilityRole="radio" accessibilityState={{ selected: false }} onPress={() => Alert.alert('', 'Return ticket allowed only for suburban routes', [{ text: 'OK' }])} style={{ minWidth: 138, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D7D7D7', borderRadius: 28, backgroundColor: 'white', paddingHorizontal: 20 }}>
+              <Text style={{ color: '#50565B', fontSize: 13, fontWeight: '700', letterSpacing: 0.6 }}>RETURN</Text>
+            </Pressable> : null}
+          </View>
+
+          <View style={{ gap: 14 }}>
+            {([
+              { label: 'Adult', value: adults, min: 1, max: 4 - children, setValue: setAdults },
+              { label: 'Child', value: children, min: 0, max: 4 - adults, setValue: setChildren },
+            ] as const).map(({ label, value, min, max, setValue }) => (
+              <View key={label} style={{ height: 68, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#D9E9EB', borderRadius: 10, paddingHorizontal: 20 }}>
+                <Text style={{ color: '#858A8E', fontSize: 15, fontWeight: '700' }}>{label}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${label}`} disabled={value <= min} onPress={() => changed(() => setValue(Math.max(min, value - 1)))} style={{ width: 30, height: 38, alignItems: 'center', justifyContent: 'center', opacity: value <= min ? 0.35 : 1 }}><Text style={{ color: '#0867F5', fontSize: 28, lineHeight: 32 }}>−</Text></Pressable>
+                  <View style={{ minWidth: 42, height: 34, borderRadius: 18, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }}><Text style={{ color: 'white', fontSize: 13, fontWeight: '700' }}>{value}</Text></View>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${label}`} disabled={value >= max} onPress={() => changed(() => setValue(Math.min(max, value + 1)))} style={{ width: 30, height: 38, alignItems: 'center', justifyContent: 'center', opacity: value >= max ? 0.35 : 1 }}><Text style={{ color: '#0867F5', fontSize: 27, lineHeight: 31 }}>+</Text></Pressable>
+                </View>
+              </View>
+            ))}
+          </View>
+          <Text style={{ color: '#858A8E', fontSize: 13, marginTop: 8, marginBottom: 22 }}>Aged between 5 and 12 years on the day of travel</Text>
+          {error ? <Text accessibilityRole="alert" style={{ color: COLORS.red, fontSize: 12, marginTop: -14, marginBottom: 12 }}>{error}</Text> : null}
+
+          <Text style={{ color: '#4C5054', fontSize: 15, marginBottom: 10 }}>Class</Text>
+          <View style={{ alignSelf: 'flex-start', height: 46, borderRadius: 24, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginBottom: 20 }}><Text style={{ color: 'white', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 }}>SECOND</Text></View>
+
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: concessionOpted }} onPress={() => setConcessionOpted((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 }}>
+            <View style={{ width: 24, height: 24, borderWidth: 2, borderColor: concessionOpted ? '#0867F5' : '#8B8F93', borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}>
+              {concessionOpted ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#0867F5' }} /> : null}
+            </View>
+            <Text style={{ color: '#777D82', fontSize: 15 }}>Avail Concession</Text>
+          </Pressable>
+          {concessionOpted ? <Text style={{ color: COLORS.muted, fontSize: 11, marginTop: -14, marginBottom: 12 }}>Concessions are not applied to this prototype fare.</Text> : null}
+
+          <View style={{ marginHorizontal: -30, backgroundColor: '#EFF9FB', paddingHorizontal: 30, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <Ticket size={34} color="#0867F5" />
+            <Text style={{ color: '#142C5D', fontSize: 21, fontWeight: '900', flex: 1 }}>Fare</Text>
+            <View style={{ alignItems: 'flex-end', gap: 4 }}>
+              {fare ? <Money paise={fare.totalPaise} /> : <Text accessibilityLiveRegion="polite" style={{ color: '#343B43', fontSize: 17, fontWeight: '800' }}>{fareLoading ? '…' : '—'}</Text>}
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: fareBreakdownVisible }} onPress={() => setFareBreakdownVisible(true)} style={{ borderWidth: 1, borderColor: '#8B969D', borderRadius: 15, paddingHorizontal: 11, paddingVertical: 4 }}>
+                <Text style={{ color: '#68747A', fontSize: 11 }}>Fare Breakup</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginTop: 12, marginBottom: 14 }}>
+            <Text style={{ color: '#30363B', fontSize: 12, fontStyle: 'italic' }}>By proceeding further you agree to our </Text>
+            <Pressable accessibilityRole="link" onPress={() => Alert.alert('Terms & Conditions', 'This prototype booking is simulated and not valid for travel.')}><Text style={{ color: '#236DA8', fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' }}>Terms &amp; Conditions</Text></Pressable>
+          </View>
+          <Pressable accessibilityRole="button" disabled={!canBookNow || totalPassengers < 1 || adults < 1} onPress={continueToReview} style={{ height: 58, borderRadius: 32, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center', opacity: !canBookNow || totalPassengers < 1 || adults < 1 ? 0.5 : 1 }}>
+            <Text style={{ color: 'white', fontSize: 18, fontWeight: '600' }}>Book Now</Text>
+          </Pressable>
+        </ScrollView>
+
+        <Modal visible={otherTrainTypesVisible} transparent animationType="slide" onRequestClose={() => setOtherTrainTypesVisible(false)}>
+          <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close other train types" onPress={() => setOtherTrainTypesVisible(false)} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.42)' }} />
+            <View accessibilityViewIsModal style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: 'white', paddingTop: 12, paddingHorizontal: 20, paddingBottom: 28 }}>
+              <View style={{ alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: '#D8D8D8', marginBottom: 18 }} />
+              <Text style={{ color: '#142C5D', fontSize: 15, fontWeight: '800', marginBottom: 14 }}>Other train types</Text>
+              <Pressable accessibilityRole="button" onPress={() => { changed(() => setTrainType('SUPERFAST')); setOtherTrainTypesVisible(false); }} style={{ height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#DCE8EB', borderRadius: 12, paddingHorizontal: 16 }}>
+                <Text style={{ color: '#152238', fontSize: 14, fontWeight: '800', letterSpacing: 0.5 }}>SUPERFAST</Text><ArrowRight size={18} color="#0867F5" />
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal visible={fareBreakdownVisible} transparent animationType="slide" onRequestClose={() => setFareBreakdownVisible(false)}>
+          <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close fare breakdown" onPress={() => setFareBreakdownVisible(false)} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.42)' }} />
+            <View accessibilityViewIsModal style={{ maxHeight: '82%', borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: 'white', paddingTop: 12, paddingHorizontal: 16, paddingBottom: 20 }}>
+              <View style={{ alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: '#D8D8D8', marginBottom: 14 }} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <Text style={{ color: '#142C5D', fontSize: 17, fontWeight: '900' }}>Fare breakup</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close fare breakdown" onPress={() => setFareBreakdownVisible(false)} style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' }}><X size={18} color="#334155" /></Pressable>
+              </View>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+                {fare ? <FarePanel fare={fare} warning="This is an indicative prototype estimate, not a railway quote." /> : fareLoading ? <Loading label="Calculating fare…" /> : <Notice tone="warning">The fare server will validate this route when the pending draft syncs.</Notice>}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      </View>
+    );
+  }
+
   return (
     <Page refreshing={busy}>
       {focused ? (
@@ -547,32 +699,6 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
         {error ? <Notice tone="error">{error}</Notice> : null}
         <AppButton title="Continue to passengers" onPress={() => void proceedToBooking()} disabled={!from || !to} />
       </Panel> : null}
-
-      {step === 'passengers' ? <>
-        <Panel>
-          <SectionTitle>Journey details</SectionTitle>
-          <Muted>{from?.name} ({from?.code}) → {to?.name} ({to?.code}) · {formatDate(date)}</Muted>
-          <AppButton title="Modify route or date" secondary compact onPress={() => setStep('journey')} />
-        </Panel>
-        <Panel>
-          <Text style={styles.label}>Train category (no specific service is selected)</Text>
-          <View style={{ flexDirection: 'row', gap: 7 }}>
-            {(['ORDINARY', 'EXPRESS', 'SUPERFAST'] as const).map((type) => (
-              <Pressable key={type} onPress={() => changed(() => setTrainType(type))} style={{ flex: 1, minHeight: 48, padding: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: trainType === type ? COLORS.brand : '#F1F5F9' }}>
-                <Text style={{ color: trainType === type ? 'white' : COLORS.ink, fontSize: 11, fontWeight: '800', textAlign: 'center' }}>{TRAIN_LABEL[type]}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Counter label="Adults" value={adults} min={0} max={Math.max(0, 4 - children)} onChange={(value) => changed(() => setAdults(value))} />
-          <Counter label="Children (5–11 years)" value={children} min={0} max={Math.max(0, 4 - adults)} onChange={(value) => changed(() => setChildren(value))} />
-          <Muted>Children under five are not included in this prototype ticket. At least one adult is required; maximum four passengers.</Muted>
-          <AppButton title="Calculate prototype fare" onPress={() => void getFare()} loading={busy} disabled={!from || !to || totalPassengers < 1 || totalPassengers > 4 || adults < 1} />
-          {error ? <Notice tone="error">{error}</Notice> : null}
-        </Panel>
-        {fare ? <FarePanel fare={fare} warning={!online || !onlineAuthenticated ? 'Cached estimate only—not an approved fare for this pending draft. The server will validate the journey and calculate the fare after sync; payment remains unavailable until acceptance.' : 'This is an indicative prototype estimate, not a railway quote. The displayed distance is geographic demo distance, not verified rail mileage.'} /> : null}
-        {!fare && (quoteUnavailable || !online) ? <Notice tone="warning">The fare server is unavailable. You can save a Pending sync draft without a quote; the server will validate the route and fare before any payment is possible.</Notice> : null}
-        {fare || quoteUnavailable || !online ? <AppButton title={fare ? 'Review booking' : 'Continue offline without fare'} onPress={() => { setError(''); setStep('review'); }} disabled={!fare && !quoteUnavailable && online} /> : null}
-      </> : null}
 
       {step === 'review' && (fare || quoteUnavailable || !online) ? <>
         <Panel>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowDownUp, ArrowRight, Check, Info, Users, X } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, ArrowRight, Check, ChevronDown, Info, Ticket, X } from 'lucide-react';
 import { api, ApiError, isTemporaryApiFailure } from '@/lib/api';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { istToday } from '@/lib/date';
@@ -12,12 +12,10 @@ import { MAX_PASSENGERS, validateJourney, validatePassengers } from '@/lib/valid
 import type { Booking, FareQuote, Station, TrainType } from '@/lib/types';
 import { StationField } from '@/components/StationPicker';
 import { FareBreakdown } from '@/components/FareBreakdown';
-import { BkgRouteReference } from '@/components/BkgRouteReference';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Counter } from '@/components/ui/Counter';
 import { Checkbox } from '@/components/ui/Field';
-import { Alert, Skeleton } from '@/components/ui/feedback';
+import { Alert } from '@/components/ui/feedback';
 
 type Step = 'journey' | 'passengers' | 'review';
 const STEPS: { key: Step; label: string }[] = [
@@ -25,20 +23,6 @@ const STEPS: { key: Step; label: string }[] = [
   { key: 'passengers', label: 'Passengers' },
   { key: 'review', label: 'Review' },
 ];
-
-const TRAIN_TYPES: { type: TrainType; label: string; detail: string; price: string }[] = [
-  { type: 'ORDINARY', label: 'Ordinary', detail: 'Passenger / MEMU · prototype estimate', price: 'Estimate only' },
-  { type: 'EXPRESS', label: 'Mail / Express', detail: 'Prototype category estimate', price: 'Estimate only' },
-  { type: 'SUPERFAST', label: 'Superfast', detail: 'Prototype category estimate', price: 'Estimate only' },
-];
-
-const BKG_SHORT_ROUTE_DESTINATIONS = new Set(['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP']);
-function hasBkgShortRouteReference(from: Station | null, to: Station | null) {
-  return !!from && !!to && (
-    (from.code === 'BKG' && BKG_SHORT_ROUTE_DESTINATIONS.has(to.code)) ||
-    (to.code === 'BKG' && BKG_SHORT_ROUTE_DESTINATIONS.has(from.code))
-  );
-}
 
 function Stepper({ step, onJump }: { step: Step; onJump: (s: Step) => void }) {
   const idx = STEPS.findIndex((s) => s.key === step);
@@ -59,27 +43,55 @@ function Stepper({ step, onJump }: { step: Step; onJump: (s: Step) => void }) {
   );
 }
 
-function TrainTypePicker({ value, onChange }: { value: TrainType; onChange: (type: TrainType) => void }) {
+function WarningTriangle() {
   return (
-    <fieldset>
-      <legend className="mb-2 text-sm font-bold text-slate-800">Train type <span className="text-xs font-normal text-slate-500">(no individual train selection)</span></legend>
-      <div role="radiogroup" aria-label="Train type" className="grid gap-2 sm:grid-cols-3">
-        {TRAIN_TYPES.map(({ type, label, detail, price }) => {
-          const selected = value === type;
-          return (
-            <button key={type} type="button" role="radio" aria-checked={selected} onClick={() => onChange(type)} className={clsx('min-h-[100px] rounded-2xl border p-3 text-left transition', selected ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-slate-200 bg-white hover:border-brand-200 hover:bg-slate-50')}>
-              <span className="flex items-center justify-between gap-2">
-                <span className="text-sm font-extrabold text-slate-900">{label}</span>
-                <span className={clsx('flex size-5 shrink-0 items-center justify-center rounded-full border-2', selected ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300')}>{selected && <Check className="size-3" />}</span>
-              </span>
-              <span className="mt-1 block text-[11px] text-slate-500">{detail}</span>
-              <span className="mt-2 block text-xs font-bold text-brand-700">{price}</span>
-            </button>
-          );
-        })}
+    <svg aria-hidden viewBox="0 0 72 72" className="size-[72px]">
+      <path d="M29.3 8.1a7.7 7.7 0 0 1 13.4 0l25 43.4A7.7 7.7 0 0 1 61 63H11a7.7 7.7 0 0 1-6.7-11.5l25-43.4Z" fill="#E64146" />
+      <path d="M36 23v19" stroke="white" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="36" cy="52" r="3" fill="white" />
+    </svg>
+  );
+}
+
+function ReturnTicketWarning({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 px-6" role="alertdialog" aria-modal="true" aria-label="Return ticket restriction">
+      <div className="flex min-h-[272px] w-full max-w-[315px] flex-col items-center justify-center rounded-[28px] bg-[#f2edf7] px-7 py-6 text-center shadow-2xl">
+        <WarningTriangle />
+        <p className="mt-5 text-[17px] leading-[1.4] text-[#17151a]">Return ticket allowed only for suburban routes</p>
+        <button type="button" onClick={onClose} className="mt-7 flex h-[52px] w-[158px] items-center justify-center rounded-full bg-[#0867f5] text-[16px] font-medium tracking-wide text-white">OK</button>
       </div>
-      <p className="mt-2 text-[11px] leading-snug text-slate-500">No individual train selected. This demo only calculates a fare category and does not reserve a service or seat.</p>
-    </fieldset>
+    </div>
+  );
+}
+
+function OtherTrainTypeSheet({ open, onClose, onSelect }: { open: boolean; onClose: () => void; onSelect: () => void }) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center">
+      <button type="button" aria-label="Close other train types" onClick={onClose} className="absolute inset-0 bg-black/40" />
+      <section role="dialog" aria-modal="true" aria-label="Other train types" className="relative w-full max-w-[592px] rounded-t-[24px] bg-white px-5 pb-7 pt-3 shadow-2xl">
+        <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-[#d8d8d8]" />
+        <h2 className="mb-4 text-[15px] font-bold text-[#142c5d]">Other train types</h2>
+        <button type="button" onClick={onSelect} className="flex h-12 w-full items-center justify-between rounded-xl border border-[#dce8eb] px-4 text-left text-[14px] font-bold tracking-wide text-[#152238]">
+          SUPERFAST <ArrowRight className="size-4 text-[#0867f5]" />
+        </button>
+      </section>
+    </div>
+  );
+}
+
+function PassengerCounter({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void }) {
+  return (
+    <div className="flex h-[68px] items-center justify-between rounded-[10px] border border-[#d9e9eb] px-5">
+      <span className="text-[15px] font-bold text-[#858a8e]">{label}</span>
+      <span className="flex items-center gap-3">
+        <button type="button" aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)} className="flex size-8 items-center justify-center text-[26px] font-medium leading-none text-[#0867f5] disabled:opacity-35">−</button>
+        <span className="flex h-[32px] min-w-[38px] items-center justify-center rounded-full bg-[#0867f5] px-2 text-[13px] font-semibold text-white">{value}</span>
+        <button type="button" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)} className="flex size-8 items-center justify-center text-[25px] font-medium leading-none text-[#0867f5] disabled:opacity-35">+</button>
+      </span>
+    </div>
   );
 }
 
@@ -95,13 +107,22 @@ export default function UnreservedPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [recentJourneys, setRecentJourneys] = useState<RecentJourney[]>([]);
   const [boardingMode, setBoardingMode] = useState<'outside' | 'at-station'>('outside');
-  const [trainType, setTrainType] = useState<TrainType>('ORDINARY');
+  const [trainType, setTrainType] = useState<TrainType>('EXPRESS');
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
+  const [concessionOpted, setConcessionOpted] = useState(false);
   const [agree, setAgree] = useState(false);
   const [agreeErr, setAgreeErr] = useState('');
+  const [otherTrainTypesOpen, setOtherTrainTypesOpen] = useState(false);
+  const [returnWarningOpen, setReturnWarningOpen] = useState(false);
+  const [fareBreakdownOpen, setFareBreakdownOpen] = useState(false);
 
   useEffect(() => { setRecentJourneys(getRecentJourneys()); }, []);
+  useEffect(() => {
+    if (!from || !to || from.code === to.code) return;
+    addRecentJourney({ from, to });
+    setRecentJourneys(getRecentJourneys());
+  }, [from, to]);
 
   // Prefill from the home quick-search or a recent journey link.
   const qFrom = params.get('from');
@@ -130,7 +151,6 @@ export default function UnreservedPage() {
     queryKey: ['quote', from?.code, to?.code, date, trainType, adults, children],
     enabled: (step === 'passengers' || step === 'review') && !!from && !!to && !paxError,
     queryFn: () => api<{ quote: FareQuote }>('/fares/quote', { body: { type: 'UNRESERVED', from: from!.code, to: to!.code, journeyDate: date, trainType, adults, children } }),
-    placeholderData: (previous) => previous,
   });
   const quoteUnavailable = !quote.data && (!online || (quote.isError && isTemporaryApiFailure(quote.error)));
 
@@ -146,6 +166,16 @@ export default function UnreservedPage() {
     addRecentJourney({ from: from!, to: to! });
     setRecentJourneys(getRecentJourneys());
     setStep('passengers');
+  };
+
+  const selectTrainType = (type: TrainType) => {
+    setTrainType(type);
+    setFareBreakdownOpen(false);
+  };
+
+  const continueToReview = () => {
+    if (paxError || (!quote.data && !quoteUnavailable)) return;
+    setStep('review');
   };
 
   const checkUpcomingTrains = () => {
@@ -168,16 +198,44 @@ export default function UnreservedPage() {
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [step]);
 
   return (
-    <div className="-mx-4 min-h-dvh bg-[#f5f5f5] md:-mx-8">
-      <header className="no-print sticky top-0 z-20 flex h-[80px] items-center justify-center bg-white px-4">
-        <h1 className="truncate text-center text-[18px] font-extrabold tracking-tight text-[#142c5d]">Unreserved E-Ticket</h1>
-        <button type="button" onClick={() => nav('/')} aria-label="Close Unreserved E-Ticket" className="absolute right-4 flex size-10 items-center justify-center rounded-full border-2 border-[#d6edf2] text-[#1267b7] transition hover:bg-sky-50">
-          <X className="size-5" />
-        </button>
-      </header>
+    <div className={clsx('-mx-4 min-h-dvh md:-mx-8', step === 'passengers' ? 'bg-white' : 'bg-[#f5f5f5]')}>
+      {step === 'passengers' ? (
+        <header className="no-print sticky top-0 z-20 h-[104px] bg-[#0867f5] text-white">
+          <div className="mx-auto flex h-full max-w-[592px] items-center gap-5 px-4">
+            <button type="button" onClick={() => setStep('journey')} aria-label="Back to journey selection" className="flex size-12 shrink-0 items-center justify-center rounded-full border border-white/60 text-white transition hover:bg-white/10">
+              <ArrowLeft className="size-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-[20px] font-extrabold tracking-tight">Unreserved Journey</h1>
+              <p className="text-[13px] text-white/85">E-Ticket</p>
+            </div>
+          </div>
+        </header>
+      ) : (
+        <header className="no-print sticky top-0 z-20 flex h-[80px] items-center justify-center bg-white px-4">
+          <h1 className="truncate text-center text-[18px] font-extrabold tracking-tight text-[#142c5d]">Unreserved E-Ticket</h1>
+          <button type="button" onClick={() => nav('/')} aria-label="Close Unreserved E-Ticket" className="absolute right-4 flex size-10 items-center justify-center rounded-full border-2 border-[#d6edf2] text-[#1267b7] transition hover:bg-sky-50">
+            <X className="size-5" />
+          </button>
+        </header>
+      )}
 
-      <div className="mx-auto max-w-[592px] px-4 pb-10 pt-4">
-        {step !== 'journey' && <Stepper step={step} onJump={setStep} />}
+      {step === 'passengers' && from && to && <div className="h-[70px] bg-[#eff9fb]">
+        <div className="mx-auto flex h-full max-w-[592px] items-center justify-between px-4">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-bold tracking-wide text-[#152238]">{from.name.toLocaleUpperCase()}</p>
+            <p className="text-[13px] text-[#30363b]">{from.code}</p>
+          </div>
+          <ArrowRight className="mx-5 size-5 shrink-0 text-[#b4b9bc]" aria-hidden />
+          <div className="min-w-0 flex-1 text-right">
+            <p className="truncate text-[15px] font-bold tracking-wide text-[#152238]">{to.name.toLocaleUpperCase()}</p>
+            <p className="text-[13px] text-[#30363b]">{to.code}</p>
+          </div>
+        </div>
+      </div>}
+
+      <div className={clsx('mx-auto max-w-[592px] px-4', step === 'passengers' ? 'pb-0 pt-4' : 'pb-10 pt-4')}>
+        {step === 'review' && <Stepper step={step} onJump={setStep} />}
 
         {step === 'journey' && (
           <div>
@@ -244,47 +302,67 @@ export default function UnreservedPage() {
         )}
 
       {step === 'passengers' && from && to && (
-        <div className="space-y-4">
-          <Card className="overflow-hidden">
-            <div className="flex items-center gap-3 bg-brand-50 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-extrabold text-slate-900">{from.code} <ArrowRight className="inline size-4 text-brand-500" /> {to.code}</p>
-                <p className="truncate text-xs text-slate-500">{from.name} → {to.name} · {fmtDay(date)}</p>
+        <main className="pb-10">
+          <div className="space-y-5">
+            <section aria-labelledby="train-type-title">
+              <h2 id="train-type-title" className="mb-3 text-[15px] font-medium text-[#4c5054]">Train Type</h2>
+              <div role="radiogroup" aria-label="Train Type" className="grid grid-cols-3 gap-2.5">
+                <button type="button" role="radio" aria-checked={trainType === 'EXPRESS'} onClick={() => selectTrainType('EXPRESS')} className={clsx('flex h-[54px] items-center justify-center rounded-full border px-2 text-[12px] font-semibold tracking-wide transition', trainType === 'EXPRESS' ? 'border-[#0867f5] bg-[#0867f5] text-white' : 'border-[#d7d7d7] bg-white text-[#7b7e82]')}>
+                  MAIL/EXP
+                </button>
+                <button type="button" role="radio" aria-checked={trainType === 'ORDINARY'} onClick={() => selectTrainType('ORDINARY')} className={clsx('flex h-[54px] items-center justify-center rounded-full border px-2 text-[12px] font-semibold tracking-wide transition', trainType === 'ORDINARY' ? 'border-[#0867f5] bg-[#0867f5] text-white' : 'border-[#d7d7d7] bg-white text-[#7b7e82]')}>
+                  ORDINARY
+                </button>
+                <button type="button" aria-label={trainType === 'SUPERFAST' ? 'SUPERFAST, open other train types' : 'Others'} aria-pressed={trainType === 'SUPERFAST'} onClick={() => setOtherTrainTypesOpen(true)} className={clsx('flex h-[54px] items-center justify-center gap-2 rounded-full border px-2 text-[12px] font-semibold tracking-wide transition', trainType === 'SUPERFAST' ? 'border-[#0867f5] bg-[#0867f5] text-white' : 'border-[#d7d7d7] bg-white text-[#7b7e82]')}>
+                  {trainType === 'SUPERFAST' ? 'SUPERFAST' : 'OTHERS'} <ChevronDown className="size-4" />
+                </button>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => setStep('journey')}>Modify</Button>
-            </div>
-            <div className="p-4 md:p-5">
-              <TrainTypePicker value={trainType} onChange={setTrainType} />
-            </div>
-          </Card>
+            </section>
 
-          <Card className="p-4 md:p-5">
-            <h2 className="flex items-center gap-2 font-bold"><Users className="size-5 text-brand-700" /> Passengers</h2>
-            <p className="text-xs text-slate-500">Up to {MAX_PASSENGERS} passengers per demo ticket · Second class (II)</p>
-            <div className="mt-2 divide-y divide-slate-100">
-              <Counter label="Adult" description="12 years and above" value={adults} onChange={setAdults} min={0} max={MAX_PASSENGERS} disableInc={adults + children >= MAX_PASSENGERS} />
-              <Counter label="Child" description="5–11 years · half base fare" value={children} onChange={setChildren} min={0} max={MAX_PASSENGERS} disableInc={adults + children >= MAX_PASSENGERS} />
-            </div>
-            {paxError && <p role="alert" className="mt-2 text-sm text-red-600">{paxError}</p>}
-            <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-500"><Info className="mt-px size-3.5 shrink-0" /> Children under 5 travel free and don’t need a ticket in this demo. Senior-citizen concessions are not offered.</p>
-          </Card>
+            <section aria-labelledby="ticket-type-title">
+              <h2 id="ticket-type-title" className="mb-3 text-[15px] font-medium text-[#4c5054]">Ticket Type</h2>
+              <div className="flex gap-3">
+                <button type="button" aria-pressed="true" className="flex h-[48px] min-w-[132px] items-center justify-center rounded-full bg-[#0867f5] px-5 text-[13px] font-semibold tracking-wide text-white">JOURNEY</button>
+                {trainType === 'ORDINARY' && <button type="button" onClick={() => setReturnWarningOpen(true)} className="flex h-[48px] min-w-[132px] items-center justify-center rounded-full border border-[#d7d7d7] bg-white px-5 text-[13px] font-semibold tracking-wide text-[#50565b]">RETURN</button>}
+              </div>
+            </section>
 
-          <Card className="p-4 md:p-5">
-            <h2 className="mb-3 font-bold">Fare summary</h2>
-            {paxError ? <p className="text-sm text-slate-500">Fix passenger details to see the fare.</p> : quote.isPending ? (
-              <div className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" /><Skeleton className="h-7 w-1/2" /></div>
-            ) : quote.isError ? <Alert tone="error">{(quote.error as Error).message}</Alert> : (
-              <>
-                <div className={clsx(quote.isFetching && 'opacity-60 transition')}><FareBreakdown quote={quote.data.quote} /></div>
-                {(!online || !onlineAuthenticated) && <Alert tone="warning">This cached estimate is not an approved fare for a pending draft. The server will validate the route and calculate the fare after sync; payment stays unavailable until acceptance.</Alert>}
-              </>
-            )}
-          </Card>
-          {hasBkgShortRouteReference(from, to) && <BkgRouteReference />}
-          <div className="sticky bottom-20 z-10 md:static">
-            <Button size="lg" variant="primary" block disabled={!!paxError || (!quote.data && !quoteUnavailable)} onClick={() => setStep('review')} className="shadow-raised md:shadow-none">{quote.data ? 'Review booking' : 'Continue offline without fare'}</Button>
+            <div className="space-y-3" aria-label="Passenger counts">
+              <PassengerCounter label="Adult" value={adults} min={1} max={MAX_PASSENGERS - children} onChange={setAdults} />
+              <PassengerCounter label="Child" value={children} min={0} max={MAX_PASSENGERS - adults} onChange={setChildren} />
+              <p className="text-[13px] text-[#858a8e]">Aged between 5 and 12 years on the day of travel</p>
+              {paxError && <p role="alert" className="text-sm text-red-600">{paxError}</p>}
+            </div>
+
+            <section aria-labelledby="class-title">
+              <h2 id="class-title" className="mb-3 text-[15px] font-medium text-[#4c5054]">Class</h2>
+              <span className="inline-flex h-[44px] items-center justify-center rounded-full bg-[#0867f5] px-5 text-[13px] font-semibold tracking-wide text-white">SECOND</span>
+            </section>
+
+            <label className="flex min-h-[42px] cursor-pointer items-center gap-2.5 text-[15px] text-[#777d82]">
+              <input type="checkbox" checked={concessionOpted} onChange={(event) => setConcessionOpted(event.target.checked)} aria-label="Avail Concession" className="size-5 accent-[#0867f5]" />
+              Avail Concession
+            </label>
+            {concessionOpted && <p className="-mt-3 text-[11px] text-slate-500">Concessions are not applied to this prototype fare.</p>}
+
+            <section aria-label="Fare" className="-mx-4 bg-[#eff9fb] px-4 py-3">
+              <div className="flex min-h-[64px] items-center gap-3">
+                <Ticket className="size-8 shrink-0 text-[#0867f5]" aria-hidden />
+                <h2 className="flex-1 text-[21px] font-extrabold text-[#142c5d]">Fare</h2>
+                <div className="flex flex-col items-end gap-1">
+                  <span aria-live="polite" className="min-h-6 text-[18px] font-extrabold tabular-nums text-[#343b43]">{quote.data ? inr(quote.data.quote.totalPaise) : quote.isFetching ? '…' : '—'}</span>
+                  <button type="button" onClick={() => setFareBreakdownOpen((open) => !open)} aria-expanded={fareBreakdownOpen} className="rounded-full border border-[#8b969d] px-3 py-1 text-[11px] leading-none text-[#68747a] transition hover:bg-white">Fare Breakup</button>
+                </div>
+              </div>
+              {fareBreakdownOpen && <div className="border-t border-[#d9e9eb] pt-3">{quote.data ? <FareBreakdown quote={quote.data.quote} /> : quote.isFetching ? <p role="status" className="text-sm text-slate-500">Calculating fare…</p> : quoteUnavailable ? <p className="text-sm text-slate-500">Fare details will be checked when this draft syncs.</p> : <p role="alert" className="text-sm text-red-600">{quote.isError ? (quote.error as Error).message : 'Fare breakdown is unavailable.'}</p>}</div>}
+              {quote.isError && !quoteUnavailable && !fareBreakdownOpen && <p role="alert" className="px-11 pb-1 text-xs text-red-600">{(quote.error as Error).message}</p>}
+              {quoteUnavailable && !quote.data && !fareBreakdownOpen && <p className="px-11 pb-1 text-xs text-slate-500">The server will validate the fare when the pending draft syncs.</p>}
+            </section>
+
+            <p className="px-1 text-[13px] leading-relaxed text-[#30363b]">By proceeding further you agree to our <a href="#terms" onClick={(event) => event.preventDefault()} className="font-semibold text-[#236da8] underline">Terms &amp; Conditions</a></p>
+            <button type="button" disabled={!!paxError || (!quote.data && !quoteUnavailable)} onClick={continueToReview} className="flex h-[58px] w-full items-center justify-center rounded-full bg-[#0867f5] text-[18px] font-medium text-white shadow-sm transition hover:bg-[#005ce0] disabled:cursor-not-allowed disabled:opacity-50">Book Now</button>
           </div>
-        </div>
+        </main>
       )}
 
       {step === 'review' && from && to && (quote.data || quoteUnavailable) && (
@@ -323,6 +401,8 @@ export default function UnreservedPage() {
         <Card className="p-4"><p className="text-sm font-semibold text-slate-700">Journey details are missing. Return to the journey step to choose a route.</p><Button className="mt-3" onClick={() => setStep('journey')}>Edit journey</Button></Card>
       )}
       </div>
+      <OtherTrainTypeSheet open={otherTrainTypesOpen} onClose={() => setOtherTrainTypesOpen(false)} onSelect={() => { selectTrainType('SUPERFAST'); setOtherTrainTypesOpen(false); }} />
+      <ReturnTicketWarning open={returnWarningOpen} onClose={() => setReturnWarningOpen(false)} />
     </div>
   );
 }
