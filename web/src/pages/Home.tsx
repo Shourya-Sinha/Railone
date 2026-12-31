@@ -158,13 +158,18 @@ function KnowledgeIllustration({ scene }: { scene: 'steam' | 'bridge' | 'landsca
   );
 }
 
+// function greetingName(name?: string) {
+//   if (!name) return 'traveller';
+//   return name.trim().split(/\s+/)[0] || 'traveller';
+// }
 function greetingName(name?: string) {
   if (!name) return 'traveller';
-  return name.trim().split(/\s+/)[0] || 'traveller';
+  return name;
 }
 
 export function HomePage() {
   const { user, unread } = useAuth();
+  console.log("user details:-", user);
   const nav = useNavigate();
   const loc = useLocation();
   const today = istToday();
@@ -222,7 +227,7 @@ export function HomePage() {
           <LogoMark className="size-8" />
         </Link>
         <Link to="/" aria-label="RailwayOne Pro home" className="absolute left-1/2 -translate-x-1/2 text-[25px] tracking-tight text-slate-800">
-          <span className="font-normal">Railway</span><span className="font-extrabold">One</span><span className="ml-1 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-600">Pro</span>
+          <span className="font-normal">Rail</span><span className="font-extrabold">One</span>
         </Link>
         <Link to="/notifications" className="relative flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
           <Bell className="size-5" />
@@ -234,7 +239,7 @@ export function HomePage() {
         {(loc.state as { denied?: boolean } | null)?.denied && <Alert tone="warning" title="Administrator access required">Your account does not have permission to open the admin dashboard.</Alert>}
 
         <section aria-labelledby="journey-planner" className="pt-1">
-          <p className="mb-1 text-sm font-medium text-slate-600">Hi, {greetingName(user?.name)}.</p>
+          <p className="mb-1 text-sm font-medium text-slate-600">Hi, {greetingName(user?.name).toUpperCase()}!</p>
           <h1 id="journey-planner" className="mb-4 text-[22px] font-extrabold tracking-tight text-[#182c5d]">Journey Planner</h1>
           <div className="grid grid-cols-3 gap-3">
             {PLANNERS.map((item) => (

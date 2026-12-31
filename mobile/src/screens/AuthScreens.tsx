@@ -25,7 +25,7 @@ function BrandIntro({ showPrototype = true }: { showPrototype?: boolean } = {}) 
       <Text accessibilityLabel="RailOne" style={{ color: '#202A34', fontSize: 36, letterSpacing: -1.8, fontWeight: '300' }}>
         Rail<Text style={{ fontWeight: '900' }}>One</Text>
       </Text>
-      {showPrototype ? <Text style={{ color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 2.2 }}>DEMO PROTOTYPE</Text> : null}
+      {/* {showPrototype ? <Text style={{ color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 2.2 }}>DEMO PROTOTYPE</Text> : null} */}
     </View>
   );
 }
