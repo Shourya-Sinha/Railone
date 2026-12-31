@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import UnreservedPage from '../Unreserved';
 import type { Station, TrainType } from '@/lib/types';
 
@@ -11,9 +11,10 @@ const STATIONS: Record<string, Station> = {
   PNBE: { code: 'PNBE', name: 'Patna Junction', city: 'Patna', state: 'Bihar' },
 };
 const fareFor: Record<TrainType, number> = { EXPRESS: 3500, ORDINARY: 1000, SUPERFAST: 5000 };
+const { submit } = vi.hoisted(() => ({ submit: vi.fn() }));
 
 vi.mock('@/hooks/useOfflineSync', () => ({
-  useOfflineSync: () => ({ online: true, onlineAuthenticated: true, submit: vi.fn() }),
+  useOfflineSync: () => ({ online: true, onlineAuthenticated: true, submit }),
 }));
 
 function response(body: unknown) {
@@ -25,7 +26,10 @@ function setup() {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/unreserved?from=BKG&to=PNBE']}>
-        <UnreservedPage />
+        <Routes>
+          <Route path="/unreserved" element={<UnreservedPage />} />
+          <Route path="/checkout/:id" element={<h1>Make Payment entry</h1>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -33,6 +37,7 @@ function setup() {
 
 describe('Unreserved booking details', () => {
   beforeEach(() => {
+    submit.mockReset();
     localStorage.clear();
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost');
@@ -88,5 +93,20 @@ describe('Unreserved booking details', () => {
     expect(within(alert).getByText('Return ticket allowed only for suburban routes')).toBeInTheDocument();
     await user.click(within(alert).getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  });
+
+  it('requires a prototype acknowledgement, then opens payment directly from Book Now', async () => {
+    const user = userEvent.setup();
+    submit.mockResolvedValueOnce({ state: 'SYNCED', data: { booking: { id: 'booking-1' } } });
+    setup();
+
+    const bookNow = await screen.findByRole('button', { name: 'Book Now' });
+    expect(bookNow).toBeDisabled();
+    await user.click(screen.getByLabelText('I understand this prototype creates a simulated journey booking.'));
+    expect(bookNow).toBeEnabled();
+    await user.click(bookNow);
+
+    expect(await screen.findByRole('heading', { name: 'Make Payment entry' })).toBeInTheDocument();
+    expect(submit).toHaveBeenCalledWith('BOOKING_UNRESERVED', expect.objectContaining({ from: 'BKG', to: 'PNBE', trainType: 'EXPRESS', adults: 1, children: 0 }));
   });
 });

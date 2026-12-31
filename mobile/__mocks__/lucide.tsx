@@ -41,3 +41,4 @@ export const UserRound = Icon;
 export const Users = Icon;
 export const Wallet = Icon;
 export const X = Icon;
+export const Zap = Icon;

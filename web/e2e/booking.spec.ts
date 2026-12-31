@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { pickStation, signInDemo } from './fixtures';
 
-test('unreserved: journey → train type → passengers → review → simulated UPI payment → DEMO ticket → cancel', async ({ page }) => {
+test('unreserved: direct journey booking → simulated UPI payment → DEMO ticket → cancel', async ({ page }) => {
   await page.goto('/');
   await signInDemo(page);
   await page.goto('/unreserved');
@@ -15,35 +15,22 @@ test('unreserved: journey → train type → passengers → review → simulated
   await pickStation(page, 'To', 'ARA');
   await page.getByRole('button', { name: 'Proceed to book' }).click();
 
-  // Unreserved bookings select a category, not a specific train/service.
-  await expect(page.getByRole('radiogroup', { name: 'Train type' })).toBeVisible();
-  await expect(page.getByText('No individual train selected')).toBeVisible();
-  await page.getByRole('radio', { name: /Ordinary/ }).click();
-
-  // Passengers: invalid combo is blocked, then fixed
-  await page.getByRole('button', { name: 'Decrease Adult' }).click();
-  await expect(page.getByText('Add at least one passenger')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Review booking' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Increase Adult' }).click();
-  await page.getByRole('button', { name: 'Increase Child' }).click();
-  await expect(page.getByText(/DEMO-FARE/).filter({ visible: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Review booking' }).click();
-
-  // Review requires demo acknowledgement
-  await expect(page.getByText('Demo acknowledgement')).toBeVisible();
-  await page.getByRole('button', { name: /Confirm & proceed to pay/ }).click();
-  await expect(page.getByRole('alert').filter({ hasText: /confirm|acknowledge|tick/i })).toBeVisible();
+  // Book Now requires an explicit prototype-only acknowledgement before creating a server booking.
+  await expect(page.getByRole('button', { name: 'Book Now' })).toBeDisabled();
   await page.getByLabel('I understand this prototype creates a simulated journey booking.').check();
-  await page.getByRole('button', { name: /Confirm & proceed to pay/ }).click();
+  await page.getByRole('button', { name: 'Book Now' }).click();
 
   // Checkout: failed then successful sandbox UPI payment
   await expect(page).toHaveURL(/\/checkout\//);
-  await page.getByRole('radio', { name: /Demo UPI/ }).click();
+  await expect(page.getByRole('heading', { name: 'Make Payment' })).toBeVisible();
+  await page.getByRole('radio', { name: 'UPI' }).click();
+  await page.getByRole('button', { name: 'Pay Using UPI' }).click();
   await page.getByLabel('UPI ID (sandbox)').fill('fail@demoupi');
-  await page.getByRole('button', { name: /\(simulated\)$/ }).click();
+  await page.getByRole('button', { name: /Confirm simulated payment/ }).click();
   await expect(page.getByText('Payment not completed')).toBeVisible();
+  await page.getByRole('button', { name: 'Pay Using UPI' }).click();
   await page.getByLabel('UPI ID (sandbox)').fill('success@demoupi');
-  await page.getByRole('button', { name: /\(simulated\)$/ }).click();
+  await page.getByRole('button', { name: /Confirm simulated payment/ }).click();
 
   // Ticket
   await expect(page).toHaveURL(/\/tickets\/[^/?]+\?new=1/);
@@ -81,15 +68,16 @@ test('platform ticket: declined test card then wallet payment', async ({ page })
   await page.getByRole('button', { name: /proceed to pay|continue|book/i }).last().click();
   await expect(page).toHaveURL(/\/checkout\//);
 
-  await page.getByRole('radio', { name: /Demo card/ }).click();
+  await page.getByRole('radio', { name: 'Other Payment Methods' }).click();
+  await page.getByRole('button', { name: 'Pay Using Other Payment Methods' }).click();
   await page.getByLabel('Card number (test)').fill('4000 0000 0000 0002');
   await page.getByLabel('Expiry (MM/YY)').fill('1230');
   await page.getByLabel('CVV').fill('123');
-  await page.getByRole('button', { name: /\(simulated\)$/ }).click();
+  await page.getByRole('button', { name: /Confirm simulated payment/ }).click();
   await expect(page.getByText('Payment not completed')).toBeVisible();
 
-  await page.getByRole('radio', { name: /Demo wallet/ }).click();
-  await page.getByRole('button', { name: /\(simulated\)$/ }).click();
+  await page.getByRole('radio', { name: /R-Wallet/ }).click();
+  await page.getByRole('button', { name: 'Pay Using R-Wallet' }).click();
   await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
   await expect(page.getByText(/DEMO-PF-/).filter({ visible: true }).first()).toBeVisible();
 });

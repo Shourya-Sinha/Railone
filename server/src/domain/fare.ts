@@ -21,6 +21,8 @@ export interface FareQuote {
   adults: number;
   children: number;
   lines: FareLine[];
+  paymentDiscountPercent?: number;
+  paymentDiscountPaise?: number;
   totalPaise: number;
 }
 

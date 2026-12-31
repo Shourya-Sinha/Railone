@@ -54,7 +54,7 @@ export const DEMO_FARE_TABLE = {
       EXPRESS: { baseFareRupees: 31, surchargeRupees: 0 },
       SUPERFAST: { baseFareRupees: 31, surchargeRupees: 15 },
     },
-    note: 'Table-based estimate using Railway Board Commercial Circular 24/2025 (effective 26 Dec 2025). BKG rail mileages and the minimum-fare-band assumption are unverified; not a live RailOne or train-specific quote, and no digital-booking discount is modeled.',
+    note: 'Table-based estimate using Railway Board Commercial Circular 24/2025 (effective 26 Dec 2025). BKG rail mileages and the minimum-fare-band assumption are unverified; not a live RailOne or train-specific quote, and no digital-booking discount is modeled in this fare-table estimate. Checkout can separately apply the 3% sandbox discount to UPI or card payments.',
   },
   passengerCategories: [
     { code: 'ADULT', label: 'Adult', description: '12 years and above', baseFareFactor: 1 },

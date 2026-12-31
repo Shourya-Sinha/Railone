@@ -3,14 +3,21 @@ import ReactTestRenderer from 'react-test-renderer';
 import { Alert, Text } from 'react-native';
 import { JourneyScreen } from '../screens/BookingScreens';
 
+const mockNavigate = jest.fn();
+
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: jest.fn(), canGoBack: () => true, goBack: jest.fn() }),
+  useNavigation: () => ({ navigate: mockNavigate, canGoBack: () => true, goBack: jest.fn() }),
   useRoute: () => ({ params: {} }),
   useFocusEffect: () => undefined,
 }));
-jest.mock('../OfflineSyncContext', () => ({
-  useOfflineSync: () => ({ online: true, onlineAuthenticated: true, submit: jest.fn() }),
-}));
+jest.mock('../OfflineSyncContext', () => {
+  const submit = jest.fn();
+  return {
+    useOfflineSync: () => ({ online: true, onlineAuthenticated: true, submit }),
+    __mockSubmit: submit,
+  };
+});
+const mockSubmit = (jest.requireMock('../OfflineSyncContext') as { __mockSubmit: jest.Mock }).__mockSubmit;
 jest.mock('../offlineQueue', () => ({
   readCachedStations: jest.fn(async () => []),
   writeCachedStations: jest.fn(async () => undefined),
@@ -94,5 +101,30 @@ describe('mobile Unreserved booking details', () => {
 
     expect(renderer.root.findAllByType(Text).some((node) => node.props.children === 'SUPERFAST')).toBe(true);
     expect(renderer.root.findAllByType(Text).some((node) => node.props.children === '₹50')).toBe(true);
+  });
+
+  it('requires the prototype acknowledgement, then sends Book Now straight to checkout', async () => {
+    mockNavigate.mockClear();
+    mockSubmit.mockReset();
+    mockSubmit.mockResolvedValueOnce({ state: 'SYNCED', data: { booking: { id: 'booking-1' } } });
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<JourneyScreen />);
+      await flush();
+    });
+
+    const proceed = findPressable(renderer, (node) => node.props.accessibilityRole === 'button' && textContent(node).includes('Continue to passengers'));
+    await ReactTestRenderer.act(async () => { proceed.props.onPress(); await flush(); await flush(); await flush(); });
+    const bookNow = findPressable(renderer, (node) => node.props.accessibilityRole === 'button' && textContent(node).includes('Book Now'));
+    expect(bookNow.props.disabled).toBe(true);
+
+    const acknowledgement = findPressable(renderer, (node) => node.props.accessibilityRole === 'checkbox' && textContent(node).includes('I understand this prototype creates a simulated journey booking.'));
+    await ReactTestRenderer.act(async () => { acknowledgement.props.onPress(); await flush(); });
+    const enabledBookNow = findPressable(renderer, (node) => node.props.accessibilityRole === 'button' && textContent(node).includes('Book Now'));
+    expect(enabledBookNow.props.disabled).toBe(false);
+    await ReactTestRenderer.act(async () => { enabledBookNow.props.onPress(); await flush(); });
+
+    expect(mockSubmit).toHaveBeenCalledWith('BOOKING_UNRESERVED', expect.objectContaining({ from: 'BKG', to: 'PNBE', trainType: 'EXPRESS', adults: 1, children: 0 }));
+    expect(mockNavigate).toHaveBeenCalledWith('Checkout', { bookingId: 'booking-1' });
   });
 });
