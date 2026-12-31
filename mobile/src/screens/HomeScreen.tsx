@@ -76,7 +76,7 @@ function greetingName(name?: string) {
   return name?.trim().toLocaleUpperCase() || 'TRAVELLER';
 }
 
-export function HomeScreen() {
+export function HomeScreen({ showServices = true }: { showServices?: boolean } = {}) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, unread, refresh } = useAuth();
   const [recent, setRecent] = useState<Booking[]>([]);
@@ -158,14 +158,14 @@ export function HomeScreen() {
       </View>
     </View>
 
-    <View style={homeStyles.section}>
+    {showServices ? <View style={homeStyles.section}>
       <Text style={homeStyles.sectionTitle}>More Offerings</Text>
       <View style={homeStyles.offeringsGrid}>
         {offerings.map(({ title, Icon, mark, background, color, onPress }) => (
           <OfferingTile key={title} title={title} Icon={Icon} mark={mark} background={background} color={color} onPress={onPress} />
         ))}
       </View>
-    </View>
+    </View> : null}
 
     <View style={homeStyles.section}>
       <Text style={homeStyles.sectionTitle}>Do You know?</Text>

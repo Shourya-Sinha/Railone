@@ -1,74 +1,125 @@
-import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import React, { useEffect, useRef, type ComponentType } from 'react';
+import { Alert, Animated, Modal, Pressable, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import {
-  Activity,
-  Bell,
-  ChevronRight,
-  CircleHelp,
-  CreditCard,
-  FileSearch,
-  History,
-  LogOut,
-  MapPin,
-  Radio,
-  Shield,
-  Ticket,
-  TrainFront,
-  UserRound,
-  Users,
+  BookOpen, Headset, Info, LogOut, Share2, Star, ThumbsUp, Ticket, Wallet,
 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../AuthContext';
 import type { RootStackParamList } from '../types';
-import { AppButton, COLORS, Muted, Notice, Page, Panel } from '../ui';
 
-const MAIN_LINKS = [
-  { title: 'Reserved train search', subtitle: 'Sample schedules, availability and fares', screen: 'Reserved' as const, Icon: TrainFront },
-  { title: 'Platform entry', subtitle: 'Simulated two-hour visitor pass', screen: 'Platform' as const, Icon: MapPin },
-  { title: 'PNR status', subtitle: 'Generated from sample reservation data', screen: 'Pnr' as const, Icon: FileSearch },
-  { title: 'Train running status', subtitle: 'Fictional timetable; not live tracking', screen: 'RunningStatus' as const, Icon: Radio },
-  { title: 'Booking history', subtitle: 'Filter journey and platform records', screen: 'History' as const, Icon: History },
-  { title: 'Test wallet', subtitle: 'Non-monetary credits and transactions', screen: 'Wallet' as const, Icon: CreditCard },
-  { title: 'Notifications', subtitle: 'Booking and account updates', screen: 'Notifications' as const, Icon: Bell },
-  { title: 'Profile & settings', subtitle: 'Account details, preferences and password', screen: 'Profile' as const, Icon: UserRound },
-  { title: 'Help & support', subtitle: 'Prototype FAQs and support form', screen: 'Help' as const, Icon: CircleHelp },
+const PURPLE = '#9284E8';
+const LIGHT_PURPLE = '#F0EFFF';
+
+type MenuAction = 'services' | 'faqs' | 'support' | 'reserved' | 'about' | 'rate' | 'share';
+const MENU_ITEMS: { label: string; action: MenuAction; Icon: ComponentType<{ size?: number; color?: string; fill?: string; strokeWidth?: number }> }[] = [
+  { label: 'Show/Hide Services', action: 'services', Icon: Ticket },
+  { label: 'FAQs', action: 'faqs', Icon: BookOpen },
+  { label: 'Help & Support', action: 'support', Icon: Headset },
+  { label: 'Reserved Services - Counter', action: 'reserved', Icon: Star },
+  { label: 'About', action: 'about', Icon: Info },
+  { label: 'Rate Us', action: 'rate', Icon: ThumbsUp },
+  { label: 'Share', action: 'share', Icon: Share2 },
 ];
 
-const ADMIN_LINKS = [
-  { title: 'Overview', screen: 'AdminOverview' as const, Icon: Activity },
-  { title: 'Users', screen: 'AdminUsers' as const, Icon: Users },
-  { title: 'Bookings', screen: 'AdminBookings' as const, Icon: Ticket },
-  { title: 'Transactions', screen: 'AdminTransactions' as const, Icon: CreditCard },
-  { title: 'Stations', screen: 'AdminStations' as const, Icon: MapPin },
-  { title: 'System health', screen: 'AdminHealth' as const, Icon: Shield },
-  { title: 'Error & audit logs', screen: 'AdminLogs' as const, Icon: History },
-];
+type MoreScreenProps = {
+  visible?: boolean;
+  onClose?: () => void;
+  onToggleServices?: () => void;
+};
 
-export function MoreScreen() {
+export function MoreScreen({ visible = false, onClose = () => undefined, onToggleServices }: MoreScreenProps) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, logout } = useAuth();
-  return <Page>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <Image source={require('../../assets/train-icon.png')} style={{ width: 52, height: 52, borderRadius: 16 }} accessibilityLabel="RailwayOne Pro train icon" />
-      <View style={{ flex: 1 }}><Text style={{ color: COLORS.ink, fontSize: 22, fontWeight: '900' }}>More</Text><Muted>{user?.name} · {user?.role === 'ADMIN' ? 'Administrator' : 'Prototype account'}</Muted></View>
-    </View>
-    <Notice tone="warning">Prototype features only. No real railway booking, PNR lookup, live train tracking, payment or customer support is provided.</Notice>
-    <Panel style={{ gap: 2 }}>
-      {MAIN_LINKS.map(({ title, subtitle, screen, Icon }) => <LinkRow key={screen} title={title} subtitle={subtitle} Icon={Icon} onPress={() => screen === 'Profile' ? navigation.navigate('MainTabs', { screen: 'Profile' }) : navigation.navigate(screen)} />)}
-    </Panel>
-    {user?.role === 'ADMIN' ? <Panel style={{ gap: 2 }}>
-      <Text style={{ color: COLORS.brandDark, fontSize: 13, fontWeight: '900', marginBottom: 4 }}>ADMINISTRATION</Text>
-      {ADMIN_LINKS.map(({ title, screen, Icon }) => <LinkRow key={screen} title={title} subtitle="Simulated prototype data" Icon={Icon} onPress={() => navigation.navigate(screen)} />)}
-    </Panel> : null}
-    <AppButton title="Sign out" secondary onPress={() => { void logout(); }} />
-  </Page>;
-}
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const panelWidth = Math.min(width * 0.78, 460);
+  const slideX = useRef(new Animated.Value(panelWidth)).current;
 
-function LinkRow({ title, subtitle, Icon, onPress }: { title: string; subtitle: string; Icon: React.ComponentType<{ size?: number; color?: string }>; onPress: () => void }) {
-  return <Pressable onPress={onPress} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 8 }}>
-    <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}><Icon size={19} color={COLORS.brandDark} /></View>
-    <View style={{ flex: 1 }}><Text style={{ color: COLORS.ink, fontSize: 13, fontWeight: '800' }}>{title}</Text><Text style={{ color: COLORS.muted, fontSize: 11 }}>{subtitle}</Text></View>
-    <ChevronRight size={18} color={COLORS.muted} />
-  </Pressable>;
+  useEffect(() => {
+    if (!visible) return;
+    slideX.setValue(panelWidth);
+    const animation = Animated.timing(slideX, { toValue: 0, duration: 230, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [panelWidth, slideX, visible]);
+
+  const closeDrawer = (afterClose?: () => void) => {
+    Animated.timing(slideX, { toValue: panelWidth, duration: 190, useNativeDriver: true }).start(({ finished }) => {
+      if (!finished) return;
+      onClose();
+      afterClose?.();
+    });
+  };
+
+  const handleAction = (action: MenuAction) => {
+    if (action === 'services') {
+      closeDrawer(onToggleServices);
+      return;
+    }
+    if (action === 'faqs' || action === 'support') {
+      closeDrawer(() => navigation.navigate('Help'));
+      return;
+    }
+    if (action === 'reserved') {
+      closeDrawer(() => navigation.navigate('Reserved'));
+      return;
+    }
+    if (action === 'about') {
+      Alert.alert('About RailwayOne Pro', 'An independent railway booking prototype. Schedules, fares, tickets, wallet credits and payments are simulated. This app is not affiliated with Indian Railways, CRIS, IRCTC or RailOne.');
+      return;
+    }
+    if (action === 'rate') {
+      Alert.alert('Rate Us', 'Thanks for trying the RailwayOne Pro prototype. App-store ratings are not enabled in this demo.');
+      return;
+    }
+    void Share.share({ message: 'RailwayOne Pro is a railway booking prototype. All journeys, fares, tickets and payments are simulated.' }).catch(() => undefined);
+  };
+
+  const openWallet = () => closeDrawer(() => navigation.navigate('Wallet'));
+  const signOut = () => closeDrawer(() => { void logout(); });
+  const amountPaise = user?.walletBalancePaise ?? 0;
+  const formattedWalletBalance = `₹ ${(amountPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  return (
+    <Modal transparent visible={visible} animationType="none" statusBarTranslucent onRequestClose={() => closeDrawer()}>
+      <View style={{ flex: 1, justifyContent: 'flex-start', backgroundColor: 'transparent' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={() => closeDrawer()} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.52)' }} />
+        <Animated.View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: panelWidth, overflow: 'hidden', borderTopLeftRadius: 28, borderBottomLeftRadius: 28, backgroundColor: 'white', elevation: 22, zIndex: 10, transform: [{ translateX: slideX }] }}>
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 12) + 12 }}>
+            <View style={{ alignItems: 'center', backgroundColor: LIGHT_PURPLE, paddingTop: Math.max(insets.top, 24) + 42, paddingBottom: 22, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
+              <View accessibilityElementsHidden style={{ width: 78, height: 78, borderRadius: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: '#43AED8' }}>
+                <View style={{ width: 16, height: 16, borderRadius: 9, backgroundColor: '#D8C5EF' }} />
+                <View style={{ width: 29, height: 13, borderRadius: 20, marginTop: 5, backgroundColor: '#D8C5EF' }} />
+              </View>
+              <Text numberOfLines={1} style={{ maxWidth: '94%', marginTop: 21, color: '#101116', fontSize: 18, fontWeight: '900', letterSpacing: 0.4 }}>{user?.name?.toLocaleUpperCase() ?? 'TRAVELLER'}</Text>
+            </View>
+
+            <Pressable accessibilityRole="button" accessibilityLabel={`R-Wallet balance ${formattedWalletBalance}. Add Money`} onPress={openWallet} style={{ minHeight: 73, flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 10, marginTop: 29, paddingHorizontal: 10, borderRadius: 40, backgroundColor: LIGHT_PURPLE }}>
+              <View style={{ width: 39, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#DCD8FF' }}><Wallet size={27} color={PURPLE} fill={PURPLE} strokeWidth={1.6} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: '#66656F', fontSize: 13 }}>R-Wallet</Text><Text style={{ color: '#111116', fontSize: 18, fontWeight: '900', marginTop: 1 }}>{formattedWalletBalance}</Text></View>
+              <View style={{ minWidth: 113, height: 46, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center', borderRadius: 25, backgroundColor: '#0867F5' }}><Text style={{ color: 'white', fontSize: 16, fontWeight: '600' }}>Add Money</Text></View>
+            </Pressable>
+
+            <View style={{ flexGrow: 1, paddingHorizontal: 15, paddingTop: 28 }}>
+              <View style={{ gap: 0 }}>
+                {MENU_ITEMS.map(({ label, action, Icon }) => <Pressable key={action} accessibilityRole="button" onPress={() => handleAction(action)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 9 }}>
+                  <Icon size={22} color={PURPLE} fill={PURPLE} strokeWidth={1.8} />
+                  <Text numberOfLines={1} style={{ flex: 1, color: '#121217', fontSize: 15, fontWeight: '500' }}>{label}</Text>
+                </Pressable>)}
+              </View>
+
+              <View style={{ height: 1, backgroundColor: '#D6D3E2', marginTop: 24 }} />
+              <Pressable accessibilityRole="button" onPress={signOut} style={{ minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 12 }}>
+                <LogOut size={23} color={PURPLE} fill={PURPLE} strokeWidth={1.8} />
+                <Text style={{ color: '#121217', fontSize: 15, fontWeight: '500' }}>Log Out</Text>
+              </Pressable>
+              <Text style={{ color: '#A5A3AE', fontSize: 12, textAlign: 'center', letterSpacing: 0.4, marginTop: 4 }}>V-1.0.0</Text>
+            </View>
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
 }
