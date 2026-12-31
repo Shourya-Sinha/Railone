@@ -135,7 +135,7 @@ function RootNavigator() {
         <Stack.Screen name="Platform" component={PlatformScreen} />
         <Stack.Screen name="Reserved" component={ReservedScreen} />
         <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ presentation: 'modal' }} />
-        <Stack.Screen name="Ticket" component={TicketScreen} />
+        <Stack.Screen name="Ticket" component={TicketScreen} options={{ headerShown: false }} />
         <Stack.Screen name="History" component={HistoryScreen} />
         <Stack.Screen name="Pnr" component={PnrScreen} />
         <Stack.Screen name="RunningStatus" component={RunningStatusScreen} />

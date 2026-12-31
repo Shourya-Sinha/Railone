@@ -195,7 +195,7 @@ export type RootStackParamList = {
   Platform: undefined;
   Unreserved: undefined;
   Checkout: { bookingId: string };
-  Ticket: { bookingId: string };
+  Ticket: { bookingId: string; isNew?: boolean };
   History: undefined;
   Reserved: { from?: string; to?: string; date?: string } | undefined;
   Pnr: undefined;
