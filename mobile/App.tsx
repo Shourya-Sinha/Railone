@@ -3,7 +3,7 @@ import { Pressable, StatusBar, Text, View } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { CalendarDays, Home, Menu, Ticket } from 'lucide-react-native';
+import { Home, Menu, Ticket, UserRound } from 'lucide-react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/AuthContext';
 import { OfflineSyncProvider, useOfflineSync } from './src/OfflineSyncContext';
@@ -18,7 +18,7 @@ import { HelpScreen } from './src/screens/HelpScreen';
 import { WalletScreen } from './src/screens/WalletScreen';
 import { ReservedScreen } from './src/screens/ReservedScreen';
 import { AdminBookingsScreen, AdminHealthScreen, AdminLogsScreen, AdminOverviewScreen, AdminStationsScreen, AdminTransactionsScreen, AdminUsersScreen } from './src/screens/AdminScreens';
-import { CheckoutScreen, HistoryScreen, JourneyScreen, PnrScreen, PlatformScreen, RunningStatusScreen, TicketScreen, TicketsScreen, UnreservedJourneyScreen } from './src/screens/BookingScreens';
+import { CheckoutScreen, HistoryScreen, PnrScreen, PlatformScreen, RunningStatusScreen, TicketScreen, TicketsScreen, UnreservedJourneyScreen } from './src/screens/BookingScreens';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
@@ -32,16 +32,16 @@ function TabNavigator() {
     <Tabs.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: COLORS.brand,
-        tabBarInactiveTintColor: COLORS.muted,
-        tabBarStyle: { height: 62, paddingTop: 5, paddingBottom: 6, backgroundColor: COLORS.white, borderTopColor: COLORS.line },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '800' },
+        tabBarActiveTintColor: 'white',
+        tabBarInactiveTintColor: 'rgba(255,255,255,0.72)',
+        tabBarStyle: { height: 68, paddingTop: 5, paddingBottom: 6, backgroundColor: '#0867F5', borderTopColor: '#0867F5' },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
       }}
     >
       <Tabs.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Home', tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }} />
-      <Tabs.Screen name="Journey" component={JourneyScreen} options={{ tabBarLabel: 'Journey', tabBarIcon: ({ color, size }) => <CalendarDays color={color} size={size} /> }} />
-      <Tabs.Screen name="Tickets" component={TicketsScreen} options={{ tabBarLabel: 'Tickets', tabBarIcon: ({ color, size }) => <Ticket color={color} size={size} /> }} />
-      <Tabs.Screen name="More" component={MoreScreen} options={{ tabBarLabel: 'More', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }} />
+      <Tabs.Screen name="Tickets" component={TicketsScreen} options={{ tabBarLabel: 'My Bookings', tabBarIcon: ({ color, size }) => <Ticket color={color} size={size} />, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'You', tabBarIcon: ({ color, size }) => <UserRound color={color} size={size} /> }} />
+      <Tabs.Screen name="More" component={MoreScreen} options={{ tabBarLabel: 'Menu', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }} />
     </Tabs.Navigator>
   );
 }

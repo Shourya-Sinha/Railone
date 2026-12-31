@@ -55,7 +55,7 @@ export function MoreScreen() {
     </View>
     <Notice tone="warning">Prototype features only. No real railway booking, PNR lookup, live train tracking, payment or customer support is provided.</Notice>
     <Panel style={{ gap: 2 }}>
-      {MAIN_LINKS.map(({ title, subtitle, screen, Icon }) => <LinkRow key={screen} title={title} subtitle={subtitle} Icon={Icon} onPress={() => navigation.navigate(screen)} />)}
+      {MAIN_LINKS.map(({ title, subtitle, screen, Icon }) => <LinkRow key={screen} title={title} subtitle={subtitle} Icon={Icon} onPress={() => screen === 'Profile' ? navigation.navigate('MainTabs', { screen: 'Profile' }) : navigation.navigate(screen)} />)}
     </Panel>
     {user?.role === 'ADMIN' ? <Panel style={{ gap: 2 }}>
       <Text style={{ color: COLORS.brandDark, fontSize: 13, fontWeight: '900', marginBottom: 4 }}>ADMINISTRATION</Text>
