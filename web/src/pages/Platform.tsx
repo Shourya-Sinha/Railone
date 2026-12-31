@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Clock, DoorOpen, Info } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, isTemporaryApiFailure } from '@/lib/api';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
 import type { Booking, FareQuote, Station } from '@/lib/types';
 import { PageHeader } from '@/components/PageHeader';
 import { StationField } from '@/components/StationPicker';
@@ -16,6 +17,7 @@ import { Alert, Skeleton } from '@/components/ui/feedback';
 export default function PlatformPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
+  const { online, onlineAuthenticated, submit } = useOfflineSync();
   const [station, setStation] = useState<Station | null>(null);
   const [persons, setPersons] = useState(1);
   const [agree, setAgree] = useState(false);
@@ -31,12 +33,13 @@ export default function PlatformPage() {
     queryFn: () => api<{ quote: FareQuote }>('/fares/quote', { body: { type: 'PLATFORM', station: station!.code, persons } }),
     placeholderData: (p) => p,
   });
+  const quoteUnavailable = !quote.data && (!online || (quote.isError && isTemporaryApiFailure(quote.error)));
   const create = useMutation({
-    mutationFn: () => api<{ booking: Booking }>('/bookings/platform', { body: { station: station!.code, persons } }),
-    onSuccess: (r) => nav(`/checkout/${r.booking.id}`),
+    mutationFn: () => submit<{ booking: Booking }>('BOOKING_PLATFORM', { station: station!.code, persons }),
+    onSuccess: (result) => { if (result.state === 'SYNCED') nav(`/checkout/${result.data.booking.id}`); },
   });
 
-  const submit = () => {
+  const handleSubmit = () => {
     const e: Record<string, string> = {};
     if (!station) e.station = 'Select a station';
     if (!agree) e.agree = 'Please confirm you understand this is a demo ticket';
@@ -62,16 +65,19 @@ export default function PlatformPage() {
       {station && (
         <Card className="p-4 md:p-5">
           <h2 className="mb-3 font-bold">Fare summary</h2>
-          {quote.isPending ? <Skeleton className="h-16 w-full" /> : quote.isError ? <Alert tone="error">{(quote.error as Error).message}</Alert> : <FareBreakdown quote={quote.data.quote} compact />}
+          {quote.isPending ? <Skeleton className="h-16 w-full" /> : quote.isError ? <Alert tone={quoteUnavailable ? 'warning' : 'error'}>{(quote.error as Error).message}</Alert> : quote.data ? <FareBreakdown quote={quote.data.quote} compact /> : null}
+          {quoteUnavailable && <Alert tone="warning">No fare quote is available. You may save a Pending sync draft; the server will validate it and set the amount before payment. This is not a ticket.</Alert>}
+          {quote.data && (!online || !onlineAuthenticated) && <Alert tone="warning">This cached estimate is not an approved fare for a pending draft. The server will validate the station and calculate the current amount after sync.</Alert>}
         </Card>
       )}
       <Card className="p-4">
         <Checkbox checked={agree} onChange={(v) => { setAgree(v); setErrors((e) => ({ ...e, agree: '' })); }} error={errors.agree || undefined}>
-          I understand this demo platform ticket is <strong>not valid</strong> for entry to any real railway station.
+          I understand this is a simulated platform pass.
         </Checkbox>
       </Card>
       {create.isError && <Alert tone="error">{(create.error as ApiError).message}</Alert>}
-      <Button size="lg" variant="saffron" block loading={create.isPending} onClick={submit}>Proceed to pay{quote.data ? ` ₹${quote.data.quote.totalPaise / 100}` : ''}</Button>
+      {create.data?.state === 'PENDING' && <Alert tone="warning" title="Pending sync draft saved">This is not a ticket or confirmed booking. Payment is unavailable until the server accepts the draft.</Alert>}
+      <Button size="lg" variant="saffron" block loading={create.isPending} onClick={handleSubmit}>{!online || !onlineAuthenticated ? 'Save Pending sync draft' : quote.data ? `Proceed to payment ₹${quote.data.quote.totalPaise / 100}` : 'Save Pending sync draft'}</Button>
       <p className="flex items-start gap-1.5 text-xs text-slate-500"><Info className="mt-px size-3.5 shrink-0" /> Demo fare ₹10 per person from the demo fare dataset.</p>
     </div>
   );

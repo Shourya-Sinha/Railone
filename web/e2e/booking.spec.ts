@@ -3,23 +3,22 @@ import { DEMO_STATE, pickStation } from './fixtures';
 
 test.use({ storageState: DEMO_STATE });
 
-test('unreserved: search → train → passengers → review → simulated UPI payment → DEMO ticket → cancel', async ({ page }) => {
+test('unreserved: journey → train type → passengers → review → simulated UPI payment → DEMO ticket → cancel', async ({ page }) => {
   await page.goto('/unreserved');
   await expect(page.getByRole('heading', { name: /unreserved/i })).toBeVisible();
 
   // Validation: cannot continue without stations
-  await page.getByRole('button', { name: 'Find trains on this route' }).click();
+  await page.getByRole('button', { name: 'Proceed to book' }).click();
   await expect(page.getByText('Select a departure station')).toBeVisible();
 
   await pickStation(page, 'From', 'PNBE');
   await pickStation(page, 'To', 'ARA');
-  await page.getByRole('button', { name: 'Find trains on this route' }).click();
+  await page.getByRole('button', { name: 'Proceed to book' }).click();
 
-  // Mock train list
-  await expect(page.getByText('Mock schedule', { exact: true })).toBeVisible();
-  const trains = page.getByRole('radiogroup', { name: 'Select a train' }).getByRole('radio');
-  await trains.first().click();
-  await page.getByRole('button', { name: /^Continue with/ }).click();
+  // Unreserved bookings select a category, not a specific train/service.
+  await expect(page.getByRole('radiogroup', { name: 'Train type' })).toBeVisible();
+  await expect(page.getByText('No individual train selected')).toBeVisible();
+  await page.getByRole('radio', { name: /Ordinary/ }).click();
 
   // Passengers: invalid combo is blocked, then fixed
   await page.getByRole('button', { name: 'Decrease Adult' }).click();
@@ -31,10 +30,10 @@ test('unreserved: search → train → passengers → review → simulated UPI p
   await page.getByRole('button', { name: 'Review booking' }).click();
 
   // Review requires demo acknowledgement
-  await expect(page.getByText('Demo only — not valid for travel')).toBeVisible();
+  await expect(page.getByText('Demo acknowledgement')).toBeVisible();
   await page.getByRole('button', { name: /Confirm & proceed to pay/ }).click();
   await expect(page.getByRole('alert').filter({ hasText: /confirm|acknowledge|tick/i })).toBeVisible();
-  await page.getByLabel('I understand this is a demo ticket and not a real railway ticket.').check();
+  await page.getByLabel('I understand this prototype creates a simulated journey booking.').check();
   await page.getByRole('button', { name: /Confirm & proceed to pay/ }).click();
 
   // Checkout: failed then successful sandbox UPI payment
@@ -48,10 +47,22 @@ test('unreserved: search → train → passengers → review → simulated UPI p
 
   // Ticket
   await expect(page).toHaveURL(/\/tickets\/[^/?]+\?new=1/);
-  await expect(page.getByText('Demo booking successful')).toBeVisible();
-  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/^Thank you,/)).toBeVisible();
+  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
+  await expect(page.getByText('DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL')).toBeVisible();
+  await expect(page.getByText('Dynamic preview will close in')).toBeVisible();
+  await expect(page.getByText('INDIAN RAILWAYS')).toBeVisible();
+  await expect(page.getByText('भारतीय रेल')).toBeVisible();
+  await expect(page.getByText('RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL')).toBeVisible();
+  await expect(page.getByText('Ticket Booking Date & Time')).toBeVisible();
+  await expect(page.getByText(/^R\d{5}$/)).toBeVisible();
+  await expect(page.getByText('Ticket is Non-Transferable')).toBeVisible();
+  await expect(page.getByText(/^X[2-9A-Z]{9}$/)).toBeVisible();
+  await expect(page.getByText(/Booking reference · DEMO-UTS-/)).toBeVisible();
+  await expect(page.getByText('ACTIVE', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Booking status: CONFIRMED')).toBeVisible();
   await expect(page.getByText(/DEMO-UTS-/).filter({ visible: true }).first()).toBeVisible();
-  await expect(page.getByText(/simulated qr/i).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Demo ticket QR code' })).toHaveCount(0);
 
   // Cancellation simulation with refund preview
   await page.getByRole('button', { name: /Cancel ticket \(simulation\)/ }).click();
@@ -77,6 +88,6 @@ test('platform ticket: declined test card then wallet payment', async ({ page })
 
   await page.getByRole('radio', { name: /Demo wallet/ }).click();
   await page.getByRole('button', { name: /\(simulated\)$/ }).click();
-  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText('DEMO ONLY — NOT VALID FOR TRAVEL')).toBeHidden();
   await expect(page.getByText(/DEMO-PF-/).filter({ visible: true }).first()).toBeVisible();
 });

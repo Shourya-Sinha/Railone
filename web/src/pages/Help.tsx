@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, CreditCard, LifeBuoy, MessageSquare, Search, ShieldAlert, Ticket, Undo2 } from 'lucide-react';
+import { ChevronDown, CreditCard, LifeBuoy, MessageSquare, Search, Ticket, Undo2 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useToast } from '@/hooks/useToast';
@@ -14,10 +14,13 @@ import { Badge } from '@/components/ui/Badge';
 
 type Faq = { q: string; a: string; topic: 'general' | 'tickets' | 'payments' | 'refunds' };
 const FAQS: Faq[] = [
-  { topic: 'general', q: 'Is RailwayOne Pro an official railway app?', a: 'No. RailwayOne Pro is an original demonstration prototype. It is not affiliated with Indian Railways, CRIS, IRCTC or RailOne and is not connected to any railway system. Every ticket is labelled “DEMO ONLY — NOT VALID FOR TRAVEL”.' },
+  { topic: 'general', q: 'Is RailwayOne Pro an official railway app?', a: 'No. RailwayOne Pro is an independent demonstration prototype. It is not affiliated with Indian Railways, CRIS, IRCTC or RailOne and is not connected to any railway system.' },
   { topic: 'general', q: 'Where does train, PNR and running-status data come from?', a: 'From mock generators inside this app. Train names, timings, availability, PNR results and live positions are simulated and deterministic for demo purposes. Nothing reflects real operations.' },
-  { topic: 'tickets', q: 'Can I travel with a demo ticket?', a: 'No. Demo tickets, their QR codes and PDF receipts are simulated artefacts and must never be shown as a travel credential. For real travel use official Indian Railways channels.' },
+  { topic: 'tickets', q: 'Can I travel with a demo ticket?', a: 'No. The prototype creates simulated booking records and does not connect to railway reservation systems. Use official Indian Railways channels for real bookings.' },
   { topic: 'tickets', q: 'Which unreserved journeys can I book?', a: 'Between any two different stations in the sample dataset, for today or tomorrow (IST), with 1–4 passengers including at least one adult.' },
+  { topic: 'tickets', q: 'Do I select a specific train for an unreserved ticket?', a: 'No. Choose Ordinary, Mail/Express or Superfast; the prototype does not select a specific service or reserve a seat. It creates a simulated booking record.' },
+  { topic: 'tickets', q: 'How are unreserved demo fares calculated?', a: 'Unreserved fares are estimates, not quotes. The prototype keeps its illustrative distance-based model for most routes. For BKG–PNC, RJPB, PNBE, DNR, FUT and BKP (in either direction), it uses per-adult Second Class estimates of ₹10 Ordinary, ₹35 Mail/Express and ₹50 Superfast based on the fare table effective 26 Dec 2025. These are not live RailOne or train-specific quotes; no digital-booking discount is modeled. The BKG route panel links the fare circular and explains its minimum-fare inputs. Railway mileages have not been verified; the displayed distance is a geographic demo estimate, not rail mileage or chargeable distance. Child fares use the prototype’s half-base-fare rule.' },
+  { topic: 'tickets', q: 'What do the ECR local-service references confirm?', a: 'The ECR Danapur operating page lists MEMU pairs 63339/63340 on the RGD–DNR–RGD corridor and 63261/63262 on FUT–BXR–FUT. This pair listing does not verify intermediate stops, whether a train calls at BKG, operating days or timings. These references are not a timetable or a bookable service; verify current details with official railway channels before travel.' },
   { topic: 'tickets', q: 'How long is a demo platform ticket valid?', a: 'Two hours from simulated payment. Platform tickets cannot be cancelled.' },
   { topic: 'payments', q: 'How do I pay in the sandbox?', a: 'Use the demo wallet, the demo UPI ID success@demoupi, or the test card 4111 1111 1111 1111 with any future expiry and any 3-digit CVV. No real money moves and no real payment gateway is contacted.' },
   { topic: 'payments', q: 'How do I test a failed payment?', a: 'Use a UPI ID starting with “fail” (e.g. fail@demoupi) or the card 4000 0000 0000 0002. The booking stays on hold for 15 minutes so you can retry.' },
@@ -89,10 +92,6 @@ export default function HelpPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Help & support" subtitle="FAQs for this demo prototype" />
-      <Alert tone="warning" title="This is a demo — not official railway support">
-        For real tickets, refunds, complaints or emergencies, use official Indian Railways channels (the official website/app or the published railway helpline). This app cannot help with real bookings.
-      </Alert>
-
       <div className="relative">
         <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" />
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search help articles" aria-label="Search help articles" className="h-12 w-full rounded-2xl border border-slate-200 bg-white pl-12 pr-4 shadow-card focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
@@ -111,14 +110,7 @@ export default function HelpPage() {
       {section('payments', 'Sandbox payments', 'payments')}
       {section('refunds', 'Cancellations & refunds', 'refunds')}
       {filtered.length === 0 && <p className="py-6 text-center text-sm text-slate-500">No articles match “{search}”. Try “refund”, “UPI” or “platform”.</p>}
-
-      <Card className="flex gap-3 p-4 md:p-5">
-        <ShieldAlert className="size-6 shrink-0 text-red-600" />
-        <div className="text-sm text-slate-600">
-          <p className="font-semibold text-slate-800">Safety & security emergencies</p>
-          <p className="mt-0.5">During real travel, contact railway staff, the Railway Protection Force or the official railway helpline published by Indian Railways. Do not rely on this demo app.</p>
-        </div>
-      </Card>
+      <p className="text-xs leading-relaxed text-slate-500">For railway assistance during real journeys, contact station staff, the Railway Protection Force or the official helpline published by Indian Railways.</p>
 
       <Card id="contact" className="scroll-mt-20 p-4 md:p-5">
         <SectionTitle>Contact demo support</SectionTitle>

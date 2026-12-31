@@ -88,6 +88,18 @@ describe('StationPicker', () => {
     await waitFor(() => expect(screen.queryByRole('listbox', { name: /recent stations/i })).not.toBeInTheDocument());
   });
 
+  it('searches the cached station catalog when an offline query cannot reach the API', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['stations', 'catalog-all'], { results: STATIONS });
+    render(<QueryClientProvider client={qc}><Harness /></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('button', { name: /from/i }));
+    await userEvent.type(await screen.findByRole('combobox'), 'pat');
+    const list = await screen.findByRole('listbox', { name: /matching stations/i });
+    expect(within(list).getAllByRole('option')).toHaveLength(2);
+    expect(screen.getByText(/showing cached station data/i)).toBeInTheDocument();
+  });
+
   it('shows an error state when the API is unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     setup();

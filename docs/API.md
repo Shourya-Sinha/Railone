@@ -18,6 +18,9 @@ The server stores only an HMAC of the session token. Sessions expire after `SESS
 Every non-GET request must send the header **`X-RW1-Client: web`** (any non-empty value works).
 A cross-site form can't set custom headers, and CORS limits which origins may read responses.
 
+### Idempotency for offline-capable changes
+`POST /bookings/unreserved`, `POST /bookings/platform`, `PATCH /me`, and `POST /bookings/:id/cancel` accept an optional UUID `Idempotency-Key`. Clients persist and reuse the same key for every retry of one queued mutation. The server stores the successful response with the domain change in one transaction, scoped to the authenticated user; the same key and request replay that response, while reuse with a different operation/body returns `409 CONFLICT`. Payment and wallet endpoints are intentionally not queueable and remain online-only.
+
 ### Errors
 All errors share one shape:
 
@@ -75,7 +78,7 @@ The dataset comes from `server/data/stations.sample.json` and is seeded into the
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/stations?q=pat&limit=10` | Autocomplete by code (exact code, then prefix), name or city. Returns `{ results: Station[] }`. |
+| GET | `/stations?q=pat&limit=10` | Autocomplete by code (exact code, then prefix), name or city (up to 50 matches). `limit` defaults to 10; catalog requests without `q` may return up to 500 sample stations so clients can cache the full dataset for offline search. Returns `{ results: Station[] }`. |
 | GET | `/stations/popular` | `{ results }` |
 | GET | `/stations/:code` | `{ station }`, or `404` for unknown codes |
 
@@ -84,22 +87,27 @@ The dataset comes from `server/data/stations.sample.json` and is seeded into the
 ## Fares
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/fares/table` | – | `{ fareTable }`: the full **DEMO-FARE-2026.1** slab table, surcharges, rules and disclaimer |
+| GET | `/fares/table` | – | `{ fareTable }`: the prototype's **DEMO-FARE-2026.3** slab table, selected BKG short-route inputs, rules and disclaimer |
 | POST | `/fares/quote` | ✓ | Unreserved: `{ type:"UNRESERVED", from, to, journeyDate, trainType, adults, children }`. Platform: `{ type:"PLATFORM", station, persons }`. Returns `{ quote }`. |
 
-`quote` = `{ fareTableVersion, disclaimer, distanceKm?, trainType?, classCode, baseAdultRupees?, surchargeRupees?, perAdultPaise, perChildPaise, adults, children, lines[{label,quantity,unitPaise,amountPaise}], totalPaise }`
+`quote` = `{ fareTableVersion, disclaimer, fareNote?, distanceKm?, trainType?, classCode, baseAdultRupees?, surchargeRupees?, perAdultPaise, perChildPaise, adults, children, lines[{label,quantity,unitPaise,amountPaise}], totalPaise }`
 
-Rules (enforced on the server; the client only mirrors them):
-- Adult fare = max(₹10, ceil5(slab base + surcharge)). Surcharges: Ordinary ₹0, Express ₹15, Superfast ₹30.
-- Child fare = ceil5(base × 0.5) + surcharge.
-- 1–4 passengers per ticket, with at least one adult. Unreserved journeys are for today or tomorrow (IST) only.
+**Important:** `DEMO-FARE-2026.3` remains a demo estimate, not an official or live RailOne quote. For unreserved Second Class (`II`) on BKG–PNC, RJPB, PNBE, DNR, FUT and BKP (either direction), it uses per-adult short-route estimates of ₹10 Ordinary, ₹35 Mail/Express and ₹50 Superfast. These use minimum-fare inputs from Railway Board Commercial Circular 24/2025, effective 26 Dec 2025 ([official circular](https://indianrailways.gov.in/railwayboard/uploads/directorate/traffic_comm/Comm_Cir_2025/CC_24_2025.pdf); [PIB release](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2208532&reg=3&lang=2)): ₹10 Ordinary minimum chargeable fare, ₹31 Mail/Express Second Class base at the 50 km minimum, and a ₹15 Superfast supplementary charge. Prototype ₹5 upward rounding yields the displayed estimates. The minimum-band assumption and exact BKG rail mileages have not been verified, and no live RailOne quote or digital-booking discount has been verified or modeled. `fareNote` on those quotes repeats the estimate limitation.
+
+For those six BKG links, the web client also displays a read-only reference panel. It identifies the `distanceKm` value as a geographic demo estimate—not rail mileage or chargeable distance—and links to the [official Indian Railways fare enquiry](https://www.indianrail.gov.in/enquiry/FARE/FareEnquiry.html?locale=en). The [official ECR Danapur operating page](https://ecr.indianrailways.gov.in/view_section.jsp?fontColor=pink&backgroundColor=black&lang=0&id=0%2C6%2C335%2C418) reference lists MEMU pairs 63339/63340 RGD–DNR–RGD and 63261/63262 FUT–BXR–FUT; this listing does not verify intermediate stops, BKG calls, service days or timings. It is not returned as live API timetable data and does not affect fare, booking or payment behavior.
+
+Current prototype behavior (not official rules):
+- For the six BKG links above, adult fare inputs are ₹10 Ordinary, ₹31 Mail/Express basic fare (rounded up to ₹35), or ₹31 Mail/Express basic fare plus ₹15 Superfast surcharge (rounded up to ₹50). This bypasses the legacy ≤25 km Mail/Express waiver for those specified links only.
+- Other station pairs retain the illustrative distance-slab model: adult fare = max(₹10, ceil5(slab base + applied category amount)); category amounts are ₹0 Ordinary, ₹15 Mail/Express (waived at estimates ≤25 km), and ₹30 Superfast.
+- Child fare follows the prototype rule: max(₹5, ceil5(base × 0.5) + applied category amount). It is not a verified RailOne fare rule.
+- 1–4 passengers per ticket, with at least one adult. Unreserved journeys are for today or tomorrow (IST).
 - Platform tickets cost ₹10 per person (max 4), are valid for 2 hours, and can't be cancelled.
-- Distance is a demo approximation: great-circle distance × 1.22.
+- `distanceKm` is a coordinate-derived demo estimate: great-circle distance × 1.22 with a 5 km minimum. It is not rail-route or chargeable distance; the BKG short-route fare override does not use it to select the fare band.
 
 ## Mock journey data (auth required)
 | Method | Path | Description |
 |---|---|---|
-| GET | `/trains/search?from=PNBE&to=HWH&date=2026-10-22&mode=unreserved\|reserved` | `{ mock:true, notice, from, to, date, distanceKm, via[], trains[] }`. Trains are generated deterministically for each route. Reserved mode adds `classes[{code,label,fareRupees,availability}]`. |
+| GET | `/trains/search?from=PNBE&to=HWH&date=2026-10-22&mode=unreserved\|reserved` | `{ mock:true, notice, from, to, date, distanceKm, via[], trains[] }`. Trains are generated deterministically for route exploration; the unreserved booking UI does not use this endpoint or select an individual service. Reserved mode adds `classes[{code,label,fareRupees,availability}]`. |
 | GET | `/trains/:number/running-status?from=&to=` | `{ status, notice }`: simulated live position (5-digit train number) |
 | GET | `/pnr/samples` | `{ samples: string[] }` |
 | GET | `/pnr/:pnr` | `{ status, notice }`: simulated PNR status. Sample PNRs: `2451837690`, `4120985563`, `8347201196`. PNRs starting with 0 or 9 return `404`. |
@@ -107,15 +115,17 @@ Rules (enforced on the server; the client only mirrors them):
 ## Bookings (auth required, scoped to the current user)
 | Method | Path | Body / query | Response |
 |---|---|---|---|
-| POST | `/bookings/unreserved` | `{ from, to, journeyDate, trainType, trainNumber?, adults, children }` | `201 { booking }` with status `PENDING_PAYMENT` (15-minute hold) |
+| POST | `/bookings/unreserved` | `{ from, to, journeyDate, trainType, trainNumber?, adults, children }` | `201 { booking }` with status `PENDING_PAYMENT` (15-minute hold). `trainNumber` is optional; the current unreserved flow leaves it unset and applies the selected train-type fare to the route. |
 | POST | `/bookings/platform` | `{ station, persons }` | `201 { booking }` |
 | GET | `/bookings?scope=all\|active\|past&status=&type=&page=&pageSize=` | – | `{ bookings, meta }` |
-| GET | `/bookings/:id` | – | `{ booking }` |
-| POST | `/bookings/:id/pay` | A payment object (see below) | `{ booking, txnRef }`. A declined payment returns `402`. |
-| POST | `/bookings/:id/cancel` | – | `{ booking, refundPaise }` |
+| GET | `/bookings/:id` | – | `{ booking, payment }`; `payment` is `null` until a successful booking payment is persisted. |
+| POST | `/bookings/:id/pay` | A payment object (see below) | `{ booking, txnRef, payment }` with the successful persisted transaction reference and sanitized metadata. A declined payment returns `402`. |
+| POST | `/bookings/:id/cancel` | – | `{ booking, refundPaise, clerkagePaise }` |
 | GET | `/bookings/:id/receipt.pdf` | – | A PDF receipt watermarked **DEMO ONLY — NOT VALID FOR TRAVEL** |
 
-`booking` includes `{ id, bookingRef ("DEMO-UTS-XXXXXXXX" / "DEMO-PF-XXXXXXXX"), type, status, source, destination, journeyDate, trainType, trainNumber, adults, children, passengers, distanceKm, fare, totalPaise, paymentMethod, qrPayload, holdExpiresAt, validFrom, validUntil, paidAt, cancelledAt, refundPaise, createdAt, cancellable, demoWarning }`.
+`booking` includes `{ id, bookingRef ("DEMO-UTS-XXXXXXXX" / "DEMO-PF-XXXXXXXX"), type, status, source, destination, journeyDate, trainType, trainNumber, adults, children, passengers, distanceKm, fare, totalPaise, paymentMethod, qrPayload, holdExpiresAt, validFrom, validUntil, validityRule, paidAt, cancelledAt, refundPaise, createdAt, cancellable, demoWarning }`. `validityRule` is derived from the server's current demo rules; the actual `validFrom` and `validUntil` timestamps are returned separately.
+
+A non-null `payment` includes `{ txnRef, method, createdAt, instrument, vpa, last4 }` from a successful persisted `BOOKING_PAYMENT` transaction. `vpa` is already masked by the sandbox, and unavailable metadata fields are `null`. No failed payment is presented as the booking's payment reference.
 
 Status lifecycle: `PENDING_PAYMENT` → `CONFIRMED` → `CANCELLED`. An unpaid hold becomes `EXPIRED` after 15 minutes.
 Cancellation is allowed only for confirmed **unreserved** tickets that are still valid. The refund is the total minus ₹15 demo clerkage per passenger, credited to the demo wallet.

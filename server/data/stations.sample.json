@@ -1,7 +1,7 @@
 {
  "$schema": "./stations.schema.json",
  "dataset": "RailwayOne Pro sample stations",
- "version": "2026.10-sample",
+ "version": "2026.12-sample",
  "license": "Sample data compiled for demonstration only. Coordinates are approximate. Replace with a properly licensed/authorised source before any real use.",
  "stations": [
   {
@@ -492,6 +492,36 @@
    "zone": "ECoR",
    "lat": 17.722,
    "lng": 83.29,
+   "isPopular": false
+  },
+  {
+   "code": "BKG",
+   "name": "Banka Ghat",
+   "city": "Patna",
+   "state": "Bihar",
+   "zone": "ECR",
+   "lat": 25.582,
+   "lng": 85.235,
+   "isPopular": false
+  },
+  {
+   "code": "FUT",
+   "name": "Fatuha Junction",
+   "city": "Fatuha",
+   "state": "Bihar",
+   "zone": "ECR",
+   "lat": 25.509,
+   "lng": 85.306,
+   "isPopular": false
+  },
+  {
+   "code": "PNC",
+   "name": "Patna Sahib",
+   "city": "Patna",
+   "state": "Bihar",
+   "zone": "ECR",
+   "lat": 25.590,
+   "lng": 85.211,
    "isPopular": false
   },
   {

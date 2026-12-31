@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { safeNext } from '@/lib/safeNext';
 import { Check, Circle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -14,6 +15,7 @@ export function RegisterPage() {
   const { register } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
+  const [params] = useSearchParams();
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [agree, setAgree] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -38,7 +40,7 @@ export function RegisterPage() {
     try {
       await register({ name: f.name.trim(), email: f.email.trim(), phone: f.phone || undefined, password: f.password });
       toast('Account created — ₹500 demo credits added');
-      nav('/', { replace: true });
+      nav(safeNext(params.get('next')) ?? '/', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) { setErrors(err.fieldErrors); setFormError(err.message); }
       else setFormError('Unable to register right now');
@@ -65,7 +67,7 @@ export function RegisterPage() {
         </div>
         <TextField label="Confirm password" type="password" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} />
         <Checkbox checked={agree} onChange={setAgree} error={errors.agree}>
-          I understand RailwayOne Pro is a <strong>demo prototype</strong>: tickets are simulated and <strong>not valid for travel</strong>, and no real payments are made.
+          I understand RailwayOne Pro is a <strong>demo prototype</strong> and bookings and payments are simulated.
         </Checkbox>
         <Button type="submit" block size="lg" loading={loading}>Create account</Button>
       </form>

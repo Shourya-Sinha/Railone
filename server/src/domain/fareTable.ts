@@ -6,12 +6,14 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 export const DEMO_FARE_TABLE = {
-  version: 'DEMO-FARE-2026.1',
+  version: 'DEMO-FARE-2026.3',
   label: 'RailwayOne Pro demo fare dataset',
-  disclaimer: 'Illustrative demo fares only. Not official Indian Railways fares.',
+  disclaimer: 'Illustrative demo fares only; not official Indian Railways fares or live RailOne quotes.',
   currency: 'INR',
   roundToRupees: 5,
   minimumFareRupees: 10,
+  /** Short local Mail/Express journeys match Ordinary fares through this distance. */
+  localExpressOrdinaryFareUpToKm: 25,
   /** Second class (II) ordinary base fare by distance slab. */
   secondClassOrdinarySlabs: [
     { upToKm: 10, fare: 10 },
@@ -33,13 +35,27 @@ export const DEMO_FARE_TABLE = {
     { upToKm: 3000, fare: 400 },
   ],
   beyondLastSlabPer100KmRupees: 12,
-  /** Flat per-passenger surcharge by train type (Superfast includes the express element). */
+  /** Generic demo category amounts. Selected BKG route inputs below override these values. */
   trainTypeSurchargeRupees: { ORDINARY: 0, EXPRESS: 15, SUPERFAST: 30 },
   trainTypes: [
     { code: 'ORDINARY', label: 'Ordinary / Passenger / MEMU' },
     { code: 'EXPRESS', label: 'Mail / Express' },
     { code: 'SUPERFAST', label: 'Superfast' },
   ],
+  /**
+   * Table-based minimum-fare estimates for selected short BKG links, unreserved II only.
+   * These inputs are not route-specific live RailOne quotes.
+   */
+  bkgShortRouteFareOverrides: {
+    origin: 'BKG',
+    destinations: ['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP'],
+    byTrainType: {
+      ORDINARY: { baseFareRupees: 10, surchargeRupees: 0 },
+      EXPRESS: { baseFareRupees: 31, surchargeRupees: 0 },
+      SUPERFAST: { baseFareRupees: 31, surchargeRupees: 15 },
+    },
+    note: 'Table-based estimate using Railway Board Commercial Circular 24/2025 (effective 26 Dec 2025). BKG rail mileages and the minimum-fare-band assumption are unverified; not a live RailOne or train-specific quote, and no digital-booking discount is modeled.',
+  },
   passengerCategories: [
     { code: 'ADULT', label: 'Adult', description: '12 years and above', baseFareFactor: 1 },
     { code: 'CHILD', label: 'Child', description: '5 to 11 years (half base fare)', baseFareFactor: 0.5 },

@@ -38,6 +38,12 @@ export function StationPickerSheet({ open, onClose, onSelect, title, excludeCode
     }
   }, [open]);
 
+  const catalog = useQuery({
+    queryKey: ['stations', 'catalog-all'],
+    queryFn: () => api<{ results: Station[] }>('/stations?limit=500'),
+    enabled: open,
+    staleTime: 30 * 60_000,
+  });
   const search = useQuery({
     queryKey: ['stations', debounced],
     queryFn: ({ signal }) => api<{ results: Station[] }>(`/stations?q=${encodeURIComponent(debounced)}&limit=12`, { signal }),
@@ -51,7 +57,14 @@ export function StationPickerSheet({ open, onClose, onSelect, title, excludeCode
     staleTime: 30 * 60_000,
   });
 
-  const results = useMemo(() => (debounced ? search.data?.results ?? [] : []), [debounced, search.data]);
+  const localResults = useMemo(() => {
+    if (!debounced) return [];
+    const needle = debounced.toLocaleLowerCase();
+    return (catalog.data?.results ?? []).filter((station) =>
+      [station.code, station.name, station.city, station.state ?? ''].some((value) => value.toLocaleLowerCase().includes(needle)),
+    ).slice(0, 12);
+  }, [catalog.data, debounced]);
+  const results = useMemo(() => (debounced ? search.data?.results ?? localResults : []), [debounced, localResults, search.data]);
   useEffect(() => { setActive(0); }, [debounced]);
 
   const choose = (s: Station) => {
@@ -119,23 +132,26 @@ export function StationPickerSheet({ open, onClose, onSelect, title, excludeCode
       </div>
 
       {debounced ? (
-        search.isPending ? (
-          <div className="space-y-2" role="status" aria-label="Searching stations">
-            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
-          </div>
-        ) : search.isError ? (
-          <p role="alert" className="py-8 text-center text-sm text-red-600">Couldn't search stations. Check your connection.</p>
-        ) : results.length === 0 ? (
-          <div className="flex flex-col items-center py-10 text-center">
-            <SearchX className="mb-3 size-10 text-slate-300" />
-            <p className="font-semibold text-slate-800">No station matches “{debounced}”</p>
-            <p className="mt-1 max-w-xs text-sm text-slate-500">Check the spelling, or try the city name or station code. This demo uses a limited sample dataset.</p>
-          </div>
-        ) : (
-          <ul id={listId} role="listbox" aria-label="Matching stations" className="space-y-0.5">
-            {results.map((s, i) => <Row key={s.code} s={s} idx={i} icon={<MapPin className="size-4" />} />)}
-          </ul>
-        )
+        <>
+          {search.isPending ? (
+            <div className="space-y-2" role="status" aria-label="Searching stations">
+              {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
+            </div>
+          ) : search.isError && !catalog.data ? (
+            <p role="alert" className="py-8 text-center text-sm text-red-600">Couldn't search stations. Check your connection or reopen this picker while online to cache stations.</p>
+          ) : results.length === 0 ? (
+            <div className="flex flex-col items-center py-10 text-center">
+              <SearchX className="mb-3 size-10 text-slate-300" />
+              <p className="font-semibold text-slate-800">No station matches “{debounced}”</p>
+              <p className="mt-1 max-w-xs text-sm text-slate-500">Check the spelling, or try the city name or station code. This demo uses a limited sample dataset.</p>
+            </div>
+          ) : (
+            <ul id={listId} role="listbox" aria-label="Matching stations" className="space-y-0.5">
+              {results.map((s, i) => <Row key={s.code} s={s} idx={i} icon={<MapPin className="size-4" />} />)}
+            </ul>
+          )}
+          {search.isError && catalog.data && results.length > 0 ? <p className="mt-2 text-center text-xs text-amber-800">Showing cached station data. Recheck route details when online.</p> : null}
+        </>
       ) : (
         <div className="space-y-5">
           {recent.length > 0 && (

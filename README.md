@@ -4,10 +4,10 @@
 > RailwayOne Pro is an **original, independent prototype** for demonstrating a railway booking user experience.
 > It is **not** affiliated with, endorsed by or connected to Indian Railways, CRIS, IRCTC or RailOne. It uses none of their logos, assets or APIs.
 > All stations, trains, PNRs, running status, fares and payments are **sample or simulated data**.
-> Every ticket, QR code and receipt it produces is marked **“DEMO ONLY — NOT VALID FOR TRAVEL”** and must never be used as a travel credential.
+> Tickets show demo markings; QR payloads and PDF receipts identify them as **not valid for travel**. They must never be used as travel credentials.
 > No real money moves: payments use a built-in sandbox simulator.
 
-A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front end; Node + Express + TypeScript + PostgreSQL + Prisma on the back end.
+A full-stack demo with an installable PWA and a separate bare React Native client: React + TypeScript + Vite + Tailwind on the web; Node + Express + TypeScript + PostgreSQL + Prisma on the back end.
 
 | Mobile home | Station search | Mock trains | Demo ticket | Admin overview |
 |---|---|---|---|---|
@@ -19,14 +19,16 @@ A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front
 
 **Traveller app** (bottom navigation on phones, navy sidebar on tablet and desktop):
 - **Home:** greeting, profile shortcut, and a journey card with Unreserved, Reserved and Platform tabs, From/To with swap, and date chips. Also quick actions, recent demo bookings, wallet and help.
-- **Unreserved ticket wizard:** journey → mock train/route → passengers (live server-side fare quote) → review with a required demo acknowledgement → sandbox checkout (15-minute hold) → ticket.
+- **Unreserved ticket wizard:** journey → choose Ordinary, Mail/Express or Superfast (no individual train selection) → passengers (live server-side fare quote) → review with a required demo acknowledgement → sandbox checkout (15-minute hold) → ticket.
 - **Platform ticket:** ₹10 per person, valid for 2 hours.
 - **Reserved search:** mock class availability and days of run.
 - **PNR status** and **running status**, both simulated.
-- **Station search:** dataset-backed autocomplete by name, city or code, with codes shown beside names. Popular stations, recent searches (localStorage) and graceful handling of unknown stations.
-- **Ticket detail:** booking ID, route, date, passengers, fare, timestamps, a *simulated* QR with a DEMO overlay, and a prominent warning banner. Includes a print-friendly layout, a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview.
+- **Station search:** dataset-backed autocomplete by name, city or code, with codes shown beside names. Popular stations, recent searches (localStorage) and graceful handling of unknown stations. The PWA and native client cache the sample station catalog for offline selection.
+- **Ticket detail:** a compact ticket card with the persisted booking reference, route, passenger counts, ticket/train type, class and fare, plus the actual booking status and server-provided validity. It includes stable display-only demo codes and a five-minute countdown that expires without changing the booking; no QR code is shown. The ticket is print-friendly, has a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview, and carries the disclaimer **“DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL.”**
 - **My tickets** (active/past), **booking history** (filters), and a **wallet** with demo top-ups and a transaction ledger.
-- **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and **login/register**.
+- **Offline-first mutations:** web uses IndexedDB and mobile uses AsyncStorage + NetInfo for account-scoped pending/syncing/synced/rejected queue states. Booking requests remain drafts—not tickets—and cached fare estimates are not approved; the server validates and calculates the amount before payment. Cancellation stays pending until accepted. Payments, wallet/top-ups and password changes remain online-only.
+- **Welcome landing page** for unauthenticated web/native launches: sign in, create a demo account, or open a limited read-only guest preview. The layout follows the supplied light-blue welcome-page reference while keeping RailwayOne Pro's independent demo branding; no unsupported phone-OTP or third-party railway sign-in is implied.
+- **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and **login/register**. The prototype notice appears at login and each demo ticket includes an explicit non-travel disclaimer.
 - Skeleton loaders, empty and error states, inline validation, toasts, accessible forms (labels, `aria-*`, keyboard listbox, 44px+ touch targets, focus rings) and reduced-motion support.
 
 **Admin console** (`/admin`, role `ADMIN` only):
@@ -43,6 +45,9 @@ A full-stack, installable PWA: React + TypeScript + Vite + Tailwind on the front
 - RBAC middleware, CSRF header check, Helmet CSP, and rate limiting (global, auth and payments).
 - **Server-side fare calculation** from a clearly versioned demo fare table.
 - Payment simulator, audit logging, error logging (server and client), Prisma migrations and an idempotent seed.
+- Durable idempotency receipts for offline-capable booking creation, profile patches and cancellation requests; receipt and domain response persist transactionally per account/key, with mismatched key reuse rejected.
+
+**Native mobile client** (`mobile/`): a separate bare React Native app with Home, Journey, Tickets and More tabs; account, booking, wallet, notification, support and admin flows; and the same API/session model. It is a prototype client: schedules, fares, availability, tickets and payments remain simulated. See **[mobile/README.md](mobile/README.md)** for setup, API-server configuration and debug/release build instructions. The JavaScript app passes its typecheck and Jest tests; a native APK build/device run has not been verified here.
 
 See **[docs/API.md](docs/API.md)** for the full API reference.
 
@@ -67,7 +72,7 @@ docker compose up -d db                      # Postgres 17 on localhost:5432 (ma
 
 # 4. Create the schema and load the demo data
 npm run db:deploy      # apply migrations (use db:migrate while developing the schema)
-npm run db:seed        # 132 sample stations, demo + admin accounts, sample history (re-runnable)
+npm run db:seed        # sample stations, demo + admin accounts, sample history (re-runnable)
 ```
 
 ### Run the backend and frontend (two terminals)
@@ -120,8 +125,11 @@ For cards, any future `MM/YY` expiry and any 3-digit CVV work. Only the last 4 c
 
 ## Demo rules (enforced on the server)
 
-- **Fare table `DEMO-FARE-2026.1`:** distance slabs (`server/src/domain/fareTable.ts`). Surcharges: Ordinary ₹0, Mail/Express ₹15, Superfast ₹30.
-  - Adult fare = max(₹10, rounded up to ₹5); child fare = half base + surcharge.
+- **Demo fare model `DEMO-FARE-2026.3`:** unreserved Second Class (`II`) estimates for BKG–PNC, RJPB, PNBE, DNR, FUT and BKP (either direction) are ₹10 Ordinary, ₹35 Mail/Express and ₹50 Superfast per adult. They use minimum-fare inputs from Railway Board Commercial Circular 24/2025 ([official circular](https://indianrailways.gov.in/railwayboard/uploads/directorate/traffic_comm/Comm_Cir_2025/CC_24_2025.pdf)), effective 26 Dec 2025: the Second Class Ordinary non-suburban minimum chargeable fare is ₹10; the Mail/Express Second Class base at its 50 km minimum is ₹31; and the listed Superfast supplementary charge is ₹15. The prototype rounds the Mail/Express inputs up to ₹5, yielding the estimates above. The route-mileage/minimum-band assumption has not been verified, so these are not live RailOne or train-specific quotes; no digital-booking discount is modeled. Child fares follow the prototype's half-base-fare calculation.
+- **Distance display:** the server derives displayed `distanceKm` from sample-station coordinates using great-circle distance × 1.22 with a 5 km minimum. This is a geographic demo estimate, not rail mileage or chargeable railway distance; the BKG short-route override uses the listed station pair, not this value. No BKG rail mileages are presented as verified.
+- **BKG local-service reference:** for the six listed BKG links, the Unreserved journey page shows the [official ECR Danapur Operating page](https://ecr.indianrailways.gov.in/view_section.jsp?fontColor=pink&backgroundColor=black&lang=0&id=0%2C6%2C335%2C418)'s MEMU pair references: 63339/63340 RGD–DNR–RGD and 63261/63262 FUT–BXR–FUT. The official listing establishes only those pair/corridor references; it does not verify intermediate stops, a BKG call, operating days or timings. This is reference information, not a timetable or selected service.
+- **Other routes:** all other station pairs retain the illustrative slab model and prototype category amounts.
+- **Evidence status:** the Ministry of Railways' 26 Dec 2025 fare revision is described in the [PIB release](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2208532&reg=3&lang=2). Exact BKG route mileposts, live RailOne quotes, current local-service stops/timings, and digital-booking discount eligibility have not been verified.
 - **Unreserved tickets:** 1–4 passengers with at least one adult; journeys for today or tomorrow (IST) only; source ≠ destination.
 - **Cancellation:** confirmed, still-valid unreserved tickets only. The refund is the total minus ₹15 clerkage per passenger, credited to the demo wallet. Platform tickets can't be cancelled.
 - **Payment hold:** unpaid bookings expire after 15 minutes.
@@ -134,7 +142,8 @@ For cards, any future `MM/YY` expiry and any 3-digit CVV work. Only the last 4 c
 ```bash
 npm test                  # server (Vitest: unit + API integration) then web (Vitest + Testing Library)
 npm run test:e2e          # Playwright e2e against http://localhost:4000 (build + seed first)
-npm run typecheck         # strict TypeScript, both workspaces
+npm run typecheck         # strict TypeScript for server + web
+(cd mobile && npm test && npm run typecheck)  # native-client unit tests + TypeScript
 ```
 
 | Suite | What it covers |
@@ -146,7 +155,10 @@ npm run typecheck         # strict TypeScript, both workspaces
 | `server/tests/integration/api.test.ts` | Auth, RBAC, CSRF header, booking → pay → cancel, validation errors, admin endpoints |
 | `web/src/components/__tests__/StationPicker.test.tsx` | Station selection UI: popular, autocomplete, keyboard, recents, excluded station, errors |
 | `web/src/lib/__tests__/*.test.ts` | Client validation, recent searches, IST dates, payment input, open-redirect guard |
-| `web/e2e/*.spec.ts` | Full unreserved booking with failed then successful payment, DEMO ticket and cancellation; platform ticket; RBAC; admin; session lifecycle |
+| `web/e2e/*.spec.ts` | Login-only warning visibility; full unreserved booking with failed then successful payment, ticket preview countdown and cancellation; platform ticket; RBAC; admin; session lifecycle |
+| `mobile/__tests__/App.test.tsx` | Root native app shell render smoke test |
+| `mobile/src/__tests__/config.test.ts` | Native-client API URL normalization, local HTTP policy, HTTPS enforcement and credential rejection |
+| `mobile/src/__tests__/offlineQueue.test.ts` | UUID idempotency-key shape, account-scoped durable queue persistence and malformed-record rejection (Jest: 3 suites, 7 tests total) |
 
 The integration tests use an **isolated Postgres schema** (`rw1_test`, or `DATABASE_URL_TEST`), which is migrated and seeded automatically. They never touch your dev data.
 
@@ -173,6 +185,7 @@ railwayone-pro/
 │  ├─ src/pages/               traveller screens          src/admin/  admin console
 │  ├─ src/lib/                 api client, formatting, IST dates, validation, recents
 │  └─ e2e/                     Playwright specs
+├─ mobile/                     bare React Native app (see mobile/README.md)
 ├─ docs/API.md · docs/screenshots/
 ├─ Dockerfile · docker-compose.yml · docker/entrypoint.sh
 └─ .env.example

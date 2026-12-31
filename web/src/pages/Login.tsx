@@ -17,6 +17,8 @@ export function LoginPage() {
   const { login } = useAuth();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
+  const preservedNext = safeNext(params.get('next'));
+  const preservedSearch = preservedNext ? `?next=${encodeURIComponent(preservedNext)}` : '';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -36,7 +38,7 @@ export function LoginPage() {
     setLoading(true);
     try {
       // GuestOnly performs the redirect as soon as the session exists; tell it where to go.
-      const next = safeNext(params.get('next')) ?? (creds === ADMIN ? '/admin' : null);
+      const next = preservedNext ?? (creds === ADMIN ? '/admin' : null);
       if (next) setParams({ next }, { replace: true });
       await login(em, pw);
       nav(next ?? '/', { replace: true });
@@ -51,7 +53,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Welcome back" subtitle="Sign in to your RailwayOne Pro demo account">
+    <AuthLayout title="Welcome back" subtitle="Sign in to your RailwayOne Pro demo account" showDemoWarning>
       <form onSubmit={submit} noValidate className="space-y-4">
         {formError && <Alert tone="error">{formError}</Alert>}
         <TextField label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} leading={<Mail className="size-5" />} placeholder="you@example.com" />
@@ -71,7 +73,10 @@ export function LoginPage() {
         </Button>
       </div>
       <p className="mt-6 text-center text-sm text-slate-600">
-        New here? <Link to="/register" className="font-semibold text-brand-700 hover:underline">Create a demo account</Link>
+        New here? <Link to={`/register${preservedSearch}`} className="font-semibold text-brand-700 hover:underline">Create a demo account</Link>
+      </p>
+      <p className="mt-2 text-center text-sm text-slate-600">
+        <Link to={`/welcome${preservedSearch}`} className="font-semibold text-brand-700 hover:underline">Back to welcome</Link>
       </p>
       <p className="mt-6 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
         <ShieldCheck className="size-4 shrink-0 text-slate-400" />

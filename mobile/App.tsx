@@ -1,0 +1,155 @@
+import React from 'react';
+import { Pressable, StatusBar, Text, View } from 'react-native';
+import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { CalendarDays, Home, Menu, Ticket } from 'lucide-react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AuthProvider, useAuth } from './src/AuthContext';
+import { OfflineSyncProvider, useOfflineSync } from './src/OfflineSyncContext';
+import type { MainTabParamList, RootStackParamList } from './src/types';
+import { AppButton, COLORS, Loading, Notice, Page } from './src/ui';
+import { GuestPreviewScreen, LoginScreen, RegisterScreen, SignInScreen } from './src/screens/AuthScreens';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { MoreScreen } from './src/screens/MoreScreen';
+import { NotificationsScreen } from './src/screens/NotificationsScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
+import { HelpScreen } from './src/screens/HelpScreen';
+import { WalletScreen } from './src/screens/WalletScreen';
+import { ReservedScreen } from './src/screens/ReservedScreen';
+import { AdminBookingsScreen, AdminHealthScreen, AdminLogsScreen, AdminOverviewScreen, AdminStationsScreen, AdminTransactionsScreen, AdminUsersScreen } from './src/screens/AdminScreens';
+import { CheckoutScreen, HistoryScreen, JourneyScreen, PnrScreen, PlatformScreen, RunningStatusScreen, TicketScreen, TicketsScreen } from './src/screens/BookingScreens';
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+const Tabs = createBottomTabNavigator<MainTabParamList>();
+const navTheme = {
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, background: COLORS.canvas, card: COLORS.white, primary: COLORS.brand, text: COLORS.ink, border: COLORS.line },
+};
+
+function TabNavigator() {
+  return (
+    <Tabs.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: COLORS.brand,
+        tabBarInactiveTintColor: COLORS.muted,
+        tabBarStyle: { height: 62, paddingTop: 5, paddingBottom: 6, backgroundColor: COLORS.white, borderTopColor: COLORS.line },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '800' },
+      }}
+    >
+      <Tabs.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Home', tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }} />
+      <Tabs.Screen name="Journey" component={JourneyScreen} options={{ tabBarLabel: 'Journey', tabBarIcon: ({ color, size }) => <CalendarDays color={color} size={size} /> }} />
+      <Tabs.Screen name="Tickets" component={TicketsScreen} options={{ tabBarLabel: 'Tickets', tabBarIcon: ({ color, size }) => <Ticket color={color} size={size} /> }} />
+      <Tabs.Screen name="More" component={MoreScreen} options={{ tabBarLabel: 'More', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }} />
+    </Tabs.Navigator>
+  );
+}
+
+function mutationLabel(operation: string, state: string) {
+  if (operation === 'BOOKING_UNRESERVED' || operation === 'BOOKING_PLATFORM') {
+    if (state === 'PENDING' || state === 'SYNCING') return 'Pending sync draft · not a ticket; payment is not available yet.';
+    if (state === 'SYNCED') return 'Booking synced · payment is still pending online. This is not a ticket.';
+    return 'Booking draft rejected by the server; no ticket was created.';
+  }
+  if (operation === 'BOOKING_CANCEL') {
+    if (state === 'PENDING' || state === 'SYNCING') return 'Cancellation request pending sync. The ticket is not cancelled and no refund is complete yet.';
+    if (state === 'SYNCED') return 'Cancellation accepted by the server.';
+    return 'Cancellation request was not accepted. Cancellation and refund are not confirmed.';
+  }
+  if (state === 'PENDING' || state === 'SYNCING') return 'Profile change pending sync.';
+  return state === 'SYNCED' ? 'Profile change synced.' : 'Profile change was not accepted by the server.';
+}
+
+function OfflineSyncBanner() {
+  const { user, onlineAuthenticated } = useAuth();
+  const { online, syncing, mutations, syncNow, dismiss } = useOfflineSync();
+  if (!user) return null;
+  const current = mutations.filter((item) => item.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const pending = current.filter((item) => item.state === 'PENDING' || item.state === 'SYNCING');
+  const visible = current.filter((item) => item.state === 'REJECTED' || item.state === 'SYNCED').slice(0, 3);
+  if (online && pending.length === 0 && visible.length === 0) return null;
+  return (
+    <View style={{ backgroundColor: COLORS.canvas, paddingHorizontal: 12, paddingTop: 8, gap: 6 }}>
+      {!online ? <Notice tone="warning">Offline. Supported changes are kept on this device and will sync when the server is reachable.</Notice> : null}
+      {online && pending.length > 0 && !onlineAuthenticated ? <Notice tone="warning">Reconnect your account session to sync. Queued changes are still saved on this device.</Notice> : null}
+      {pending.slice(0, 3).map((item) => <Notice key={item.id} tone="warning">{mutationLabel(item.operation, item.state)}{item.lastError ? ` ${item.lastError}` : ''}</Notice>)}
+      {visible.map((item) => (
+        <View key={item.id} style={{ gap: 4 }}>
+          <Notice tone={item.state === 'SYNCED' ? 'success' : 'error'}>{mutationLabel(item.operation, item.state)}{item.lastError && item.state === 'REJECTED' ? ` ${item.lastError}` : ''}</Notice>
+          <Pressable accessibilityRole="button" onPress={() => void dismiss(item.id)} style={{ alignSelf: 'flex-end', paddingHorizontal: 8, paddingVertical: 3 }}>
+            <Text style={{ color: COLORS.brandDark, fontSize: 11, fontWeight: '800' }}>Dismiss</Text>
+          </Pressable>
+        </View>
+      ))}
+      {online && pending.length > 0 && onlineAuthenticated ? <AppButton title={syncing ? 'Syncing…' : 'Retry sync'} compact secondary onPress={() => void syncNow()} /> : null}
+    </View>
+  );
+}
+
+function RootNavigator() {
+  const { user, loading } = useAuth();
+  if (loading) return <Page><Loading label="Checking secure session…" /></Page>;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
+      <OfflineSyncBanner />
+      <Stack.Navigator screenOptions={{
+        headerShown: true,
+        headerBackTitle: 'Back',
+        headerTitle: '',
+        headerTintColor: COLORS.brandDark,
+        headerStyle: { backgroundColor: COLORS.canvas },
+        headerTitleStyle: { color: COLORS.ink, fontSize: 16, fontWeight: '800' },
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: COLORS.canvas },
+      }}>
+      {!user ? <>
+        <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="SignIn" component={SignInScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Register" component={RegisterScreen} options={{ presentation: 'modal' }} />
+        <Stack.Screen name="GuestPreview" component={GuestPreviewScreen} options={{ title: 'Guest preview' }} />
+      </> : <>
+        <Stack.Screen name="MainTabs" component={TabNavigator} options={{ headerShown: false }} />
+        <Stack.Screen name="Platform" component={PlatformScreen} />
+        <Stack.Screen name="Reserved" component={ReservedScreen} />
+        <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ presentation: 'modal' }} />
+        <Stack.Screen name="Ticket" component={TicketScreen} />
+        <Stack.Screen name="History" component={HistoryScreen} />
+        <Stack.Screen name="Pnr" component={PnrScreen} />
+        <Stack.Screen name="RunningStatus" component={RunningStatusScreen} />
+        <Stack.Screen name="Wallet" component={WalletScreen} />
+        <Stack.Screen name="Profile" component={ProfileScreen} />
+        <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="Help" component={HelpScreen} />
+        {user.role === 'ADMIN' ? <>
+          <Stack.Screen name="AdminOverview" component={AdminOverviewScreen} />
+          <Stack.Screen name="AdminUsers" component={AdminUsersScreen} />
+          <Stack.Screen name="AdminBookings" component={AdminBookingsScreen} />
+          <Stack.Screen name="AdminTransactions" component={AdminTransactionsScreen} />
+          <Stack.Screen name="AdminStations" component={AdminStationsScreen} />
+          <Stack.Screen name="AdminHealth" component={AdminHealthScreen} />
+          <Stack.Screen name="AdminLogs" component={AdminLogsScreen} />
+        </> : null}
+      </>}
+      </Stack.Navigator>
+    </View>
+  );
+}
+
+function App() {
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <OfflineSyncProvider>
+          <StatusBar barStyle="dark-content" />
+          <NavigationContainer theme={navTheme}>
+            <RootNavigator />
+          </NavigationContainer>
+        </OfflineSyncProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
+
+export default App;

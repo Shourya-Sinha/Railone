@@ -1,13 +1,12 @@
 import clsx from 'clsx';
 
-/** Original RailwayOne Pro mark: converging rails beneath a saffron sunrise arc. */
+/** RailwayOne Pro's updated high-speed rail mark, shared with the app icons. */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 48 48" className={clsx('shrink-0', className)} aria-hidden>
-      <rect width="48" height="48" rx="12" fill="#0B3A8C" />
-      <path d="M11 29a13 13 0 0 1 26 0" fill="none" stroke="#F28C28" strokeWidth="3.5" strokeLinecap="round" />
-      <path d="M19.5 41 23 21M28.5 41 25 21" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M18.5 37h11M20 31.5h8M21.4 26.5h5.2" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".9" />
+    <svg viewBox="0 0 48 48" className={clsx('shrink-0', className)} aria-hidden="true">
+      <rect width="48" height="48" rx="12" fill="#086BFF" />
+      <path d="M5.5 23.4 24.7 17.1l8.1-2.8c4.2-1.4 7.7.2 9.5 4l2.5 5.4c1.3 2.9.1 5.4-3.5 6.5l-9.1 2.7c-3.4 1-5.4.2-8-2.1l-3.1-2.8-15.6-1.6 11-2.1-10.9-1.1Z" fill="none" stroke="#fff" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="m6.7 22.8 16.9-4.4M6.4 26.2l18.4-1.1M7 29.2l13.3.7" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   );
 }

@@ -11,6 +11,7 @@ import { topUpWallet } from '../services/bookingService.js';
 import { audit } from '../services/audit.js';
 import { PaymentSchema } from './bookings.js';
 import { PasswordSchema, userDTO } from './auth.js';
+import { normalizeMutationKey, runIdempotently } from '../services/idempotency.js';
 
 export const accountRouter = Router();
 
@@ -61,17 +62,26 @@ const ProfileBody = z.object({
 
 accountRouter.patch('/me', async (req, res) => {
   const body = parse(ProfileBody, req.body);
-  const current = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
-  const user = await prisma.user.update({
-    where: { id: current.id },
-    data: {
-      ...(body.name ? { name: body.name } : {}),
-      ...(body.phone !== undefined ? { phone: body.phone } : {}),
-      ...(body.preferences ? { preferences: { ...(current.preferences as object), ...body.preferences } } : {}),
+  const result = await runIdempotently(
+    req.user!.id,
+    normalizeMutationKey(req.get('Idempotency-Key')),
+    'PROFILE_PATCH',
+    body,
+    async (tx) => {
+      const current = await tx.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+      const user = await tx.user.update({
+        where: { id: current.id },
+        data: {
+          ...(body.name ? { name: body.name } : {}),
+          ...(body.phone !== undefined ? { phone: body.phone } : {}),
+          ...(body.preferences ? { preferences: { ...(current.preferences as object), ...body.preferences } } : {}),
+        },
+      });
+      await audit('PROFILE_UPDATED', 'User', { db: tx, entityId: user.id, actorId: user.id, ip: req.ip });
+      return { user: userDTO(user) };
     },
-  });
-  await audit('PROFILE_UPDATED', 'User', { entityId: user.id, actorId: user.id, ip: req.ip });
-  res.json({ user: userDTO(user) });
+  );
+  res.json(result);
 });
 
 const PasswordBody = z.object({ currentPassword: z.string().min(1, 'Enter your current password'), newPassword: PasswordSchema });

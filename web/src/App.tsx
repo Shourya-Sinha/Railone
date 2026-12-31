@@ -6,6 +6,7 @@ import { AppShell } from './components/AppShell';
 import { LogoMark } from './components/Logo';
 import { LoginPage } from './pages/Login';
 import { RegisterPage } from './pages/Register';
+import { GuestPreviewPage, WelcomePage } from './pages/Welcome';
 import { HomePage } from './pages/Home';
 
 const UnreservedPage = lazy(() => import('./pages/Unreserved'));
@@ -47,7 +48,7 @@ function RequireAuth({ children, role }: { children: ReactNode; role?: 'ADMIN' }
   const { user, loading } = useAuth();
   const loc = useLocation();
   if (loading) return <Splash />;
-  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  if (!user) return <Navigate to={`/welcome?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (role && user.role !== role) return <Navigate to="/" replace state={{ denied: true }} />;
   return <>{children}</>;
 }
@@ -64,6 +65,8 @@ function GuestOnly({ children }: { children: ReactNode }) {
 export function App() {
   return (
     <Routes>
+      <Route path="/welcome" element={<GuestOnly><WelcomePage /></GuestOnly>} />
+      <Route path="/guest" element={<GuestOnly><GuestPreviewPage /></GuestOnly>} />
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
       <Route path="/admin/*" element={<RequireAuth role="ADMIN"><Suspense fallback={<Splash />}><AdminApp /></Suspense></RequireAuth>} />

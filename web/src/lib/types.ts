@@ -27,6 +27,7 @@ export interface FareLine { label: string; quantity: number; unitPaise: number; 
 export interface FareQuote {
   fareTableVersion: string;
   disclaimer: string;
+  fareNote?: string;
   distanceKm?: number;
   trainType?: TrainType;
   classCode: string;
@@ -64,12 +65,27 @@ export interface Booking {
   holdExpiresAt: string | null;
   validFrom: string | null;
   validUntil: string | null;
+  validityRule: string;
   paidAt: string | null;
   cancelledAt: string | null;
   refundPaise: number | null;
   createdAt: string;
   cancellable: boolean;
   demoWarning: string;
+}
+
+export interface BookingPayment {
+  txnRef: string;
+  method: PaymentMethod;
+  createdAt: string;
+  instrument: string | null;
+  vpa: string | null;
+  last4: string | null;
+}
+
+export interface BookingDetailsResponse {
+  booking: Booking;
+  payment?: BookingPayment | null;
 }
 
 export interface PageMeta { page: number; pageSize: number; total: number; totalPages: number }

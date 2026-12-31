@@ -5,7 +5,7 @@ import { AppError, invalidJourney, notFound } from '../lib/errors.js';
 import { istDateString } from '../lib/time.js';
 import { demoRailDistanceKm, viaStations } from '../domain/geo.js';
 import { generateTrains, mockAvailability, mockReservedFareRupees, RESERVED_CLASS_INFO, runsOnDate } from '../domain/trains.js';
-import { calculatePlatformFare, calculateUnreservedFare, FareInputError } from '../domain/fare.js';
+import { calculatePlatformFare, calculateUnreservedFareForRoute, FareInputError } from '../domain/fare.js';
 import { DEMO_FARE_TABLE } from '../domain/fareTable.js';
 import { validateReservedSearchDate } from '../domain/journey.js';
 import { mockPnrStatus, PNR_RE, SAMPLE_PNRS } from '../domain/pnr.js';
@@ -56,7 +56,14 @@ journeyRouter.get('/trains/search', async (req, res) => {
           }))
       : trains.map((t) => ({
           ...t,
-          unreservedFarePaise: calculateUnreservedFare({ distanceKm, trainType: t.type, adults: 1, children: 0 }).totalPaise,
+          unreservedFarePaise: calculateUnreservedFareForRoute({
+            fromCode: src!.code,
+            toCode: dst!.code,
+            distanceKm,
+            trainType: t.type,
+            adults: 1,
+            children: 0,
+          }).totalPaise,
         }));
 
   res.json({
