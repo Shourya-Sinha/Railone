@@ -1,32 +1,50 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronRight, Download, HelpCircle, History, LayoutDashboard, Lock, LogOut, Smartphone, Ticket, UserRound, Wallet,
+  ArrowLeft, ChevronRight, CreditCard, Download, Eye, Fingerprint, IdCard, KeyRound, LayoutDashboard,
+  LogOut, Pencil, ReceiptText, RefreshCw, Smartphone, Ticket, Users, Wallet,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
-import { fmtDate, initials, inr } from '@/lib/format';
+import { fmtDate, inr } from '@/lib/format';
 import { passwordIssues } from '@/lib/validation';
 import type { User } from '@/lib/types';
 import { useAuth, ME_KEY } from '@/hooks/useAuth';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useToast } from '@/hooks/useToast';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
-import { PageHeader } from '@/components/PageHeader';
 import { Card, SectionTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField, Toggle } from '@/components/ui/Field';
 import { Alert } from '@/components/ui/feedback';
 import { Badge } from '@/components/ui/Badge';
 
-const PROFILE_ACTIONS = [
-  { to: '#personal', label: 'My account', icon: UserRound, tone: 'bg-sky-100 text-sky-700' },
-  { to: '/wallet?topup=1', label: 'Demo wallet', icon: Wallet, tone: 'bg-emerald-100 text-emerald-700' },
-  { to: '#password', label: 'Change password', icon: Lock, tone: 'bg-violet-100 text-violet-700' },
-  { to: '/tickets', label: 'My bookings', icon: Ticket, tone: 'bg-cyan-100 text-cyan-700' },
-  { to: '/history', label: 'Transactions', icon: History, tone: 'bg-amber-100 text-amber-700' },
-  { to: '/help', label: 'Help & support', icon: HelpCircle, tone: 'bg-rose-100 text-rose-600' },
+const FEATURE_TILES: { label: string; icon: ComponentType<{ className?: string }>; tint: string; action: 'password' | 'account' | 'biometric' | 'transfer' | 'transactions' | 'aadhaar' }[] = [
+  { label: 'Change Password', icon: KeyRound, tint: 'bg-[#dff5fb] text-[#4db3d0]', action: 'password' },
+  { label: 'My Account', icon: CreditCard, tint: 'bg-[#e8f8e8] text-[#7cc98b]', action: 'account' },
+  { label: 'Biometric', icon: Fingerprint, tint: 'bg-[#fff1f7] text-[#8c8490]', action: 'biometric' },
+  { label: 'Transfer Ticket', icon: Ticket, tint: 'bg-[#eef8fc] text-[#65b5c9]', action: 'transfer' },
+  { label: 'My Transactions', icon: ReceiptText, tint: 'bg-[#fff1df] text-[#e3a34d]', action: 'transactions' },
+  { label: 'Link Your Aadhaar', icon: IdCard, tint: 'bg-[#f0f0ed] text-[#b8b576]', action: 'aadhaar' },
 ];
+
+function ProfileTile({ label, Icon, tint, onPress, children }: {
+  label: string;
+  Icon: ComponentType<{ className?: string }>;
+  tint: string;
+  onPress?: () => void;
+  children?: ReactNode;
+}) {
+  const content = <>
+    <span className={`flex size-[46px] items-center justify-center rounded-[14px] ${tint}`}><Icon className="size-[27px]" /></span>
+    {children}
+    <span className="text-[12px] font-medium leading-[1.2] text-[#273342]">{label}</span>
+  </>;
+  const className = 'flex min-h-[112px] flex-col items-center justify-center gap-2 rounded-[18px] px-2 py-3 text-center shadow-[0_1px_5px_rgba(15,50,70,0.04)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
+  return onPress
+    ? <button type="button" onClick={onPress} className={`${className} w-full bg-white`}>{content}</button>
+    : <div className={`${className} bg-white`}>{content}</div>;
+}
 
 export default function ProfilePage() {
   const { user, logout, updateUser } = useAuth();
@@ -96,59 +114,71 @@ export default function ProfilePage() {
 
   if (!user) return null;
   const profileCompletion = Math.round(([user.name, user.email, user.phone].filter(Boolean).length / 3) * 100);
+  const walletBalance = wallet.data?.balancePaise ?? user.walletBalancePaise;
+  const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+
+  const onTilePress = (action: (typeof FEATURE_TILES)[number]['action']) => {
+    if (action === 'password') { jumpTo('password'); return; }
+    if (action === 'account') { jumpTo('personal'); return; }
+    if (action === 'transactions') { nav('/history'); return; }
+    if (action === 'transfer') { toast('Ticket transfer is not available in this prototype.'); return; }
+    if (action === 'aadhaar') { toast('Aadhaar linking is not available here. Do not enter real Aadhaar details.'); return; }
+    toast('Web biometric verification is not configured. Use the mobile app for device-secured biometric sign-in.');
+  };
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="You" subtitle="Your account and app settings" back={false} />
+    <div className="-mx-4 space-y-4 pb-4 md:mx-0 md:space-y-5">
+      <section className="rounded-b-[30px] bg-[#e0f8fd] px-4 pb-6 pt-3 md:rounded-[28px] md:px-6 md:pt-5">
+        <div className="mx-auto max-w-[680px]">
+          <button type="button" onClick={() => nav('/')} aria-label="Back to Home" className="flex size-[44px] items-center justify-center rounded-full border-2 border-[#86d2e4] text-[#1267b7] transition hover:bg-white/60">
+            <ArrowLeft className="size-5" />
+          </button>
+          <div className="mt-5 flex flex-col items-center text-center">
+            <span aria-hidden className="flex size-[112px] flex-col items-center justify-center rounded-full bg-[#43aed8] shadow-sm"><span className="size-[23px] rounded-full bg-[#d8c5ef]" /><span className="mt-2 h-[19px] w-[43px] rounded-[50%] bg-[#d8c5ef]" /></span>
+            <h1 className="mt-4 max-w-full truncate text-[21px] font-extrabold tracking-[0.035em] text-[#17191e]">{user.name.toLocaleUpperCase()}</h1>
+            <div className="mt-1 flex items-center justify-center gap-3 text-[15px] font-semibold text-[#2872b5]">
+              <button type="button" onClick={() => jumpTo('personal')} className="inline-flex items-center gap-1.5 rounded-md px-1 py-1 hover:bg-white/50"><Eye className="size-4" /> View Details</button>
+              <span aria-hidden className="text-[#60666a]">|</span>
+              <button type="button" onClick={() => jumpTo('personal')} className="inline-flex items-center gap-1.5 rounded-md px-1 py-1 hover:bg-white/50"><Pencil className="size-4" /> Edit Details</button>
+            </div>
+          </div>
 
-      <section className="rounded-[26px] bg-gradient-to-br from-sky-50 via-white to-blue-50 p-4 shadow-sm ring-1 ring-sky-100 sm:p-5">
-        <div className="flex items-center gap-3">
-          <span className="flex size-[58px] shrink-0 items-center justify-center rounded-full bg-brand-600 text-xl font-extrabold text-white shadow-sm">{initials(user.name)}</span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">RailwayOne Pro · Demo account</p>
-            <p className="mt-0.5 truncate text-lg font-extrabold text-[#182c5d]">{user.name}</p>
-            <p className="truncate text-xs text-slate-500">{user.email ?? 'Phone sign-in account'}</p>
-          </div>
-          <Link to="#personal" className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-white px-3 text-[11px] font-bold text-brand-700 shadow-sm">Edit <ChevronRight className="size-3.5" /></Link>
-        </div>
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-white/90 px-3 py-3 ring-1 ring-slate-100">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><Wallet className="size-5" /></span>
-            <span><span className="block text-[11px] font-medium text-slate-500">Demo wallet balance</span><span className="block text-lg font-extrabold leading-tight text-slate-800">{wallet.isPending ? '—' : inr(wallet.data?.balancePaise ?? 0)}</span></span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Link to="/wallet" className="inline-flex h-9 items-center rounded-full px-2.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-50">Transactions</Link>
-            <Link to="/wallet?topup=1" className="inline-flex h-9 items-center rounded-full bg-brand-600 px-3 text-[11px] font-bold text-white shadow-sm hover:bg-brand-700">Add</Link>
+          <div className="mx-auto mt-7 flex min-h-[78px] max-w-[560px] items-center gap-3 rounded-full bg-white px-4 py-3 shadow-sm">
+            <span className="flex size-[44px] shrink-0 items-center justify-center rounded-full bg-[#e8f8ee] text-[#29b86f]"><Wallet className="size-[27px]" fill="#61d78d" /></span>
+            <span className="min-w-0 flex-1 text-left"><span className="block text-[14px] leading-5 text-[#666b70]">R-Wallet</span><span className="block text-[22px] font-extrabold leading-tight text-[#087b59]">{inr(walletBalance, { decimals: true })}</span></span>
+            <button type="button" aria-label="Refresh wallet balance" onClick={() => void wallet.refetch()} className="flex size-10 shrink-0 items-center justify-center rounded-full text-[#1171b8] hover:bg-sky-50"><RefreshCw className={`size-6 ${wallet.isFetching ? 'animate-spin' : ''}`} /></button>
+            <Link to="/wallet?topup=1" className="inline-flex h-[42px] shrink-0 items-center justify-center rounded-full bg-[#0867f5] px-5 text-[14px] font-semibold text-white transition hover:bg-blue-700">Add</Link>
           </div>
         </div>
       </section>
 
-      <Card className="p-4">
+      <Card className="mx-3 border border-[#d7eff5] p-4 shadow-none sm:mx-4 md:mx-0">
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-[14px] font-bold text-[#182c5d]">Profile completion</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Add a mobile number to complete your demo profile.</p>
-          </div>
-          <span className="text-sm font-extrabold tabular-nums text-slate-700">{profileCompletion}%</span>
+          <h2 className="text-[15px] font-medium text-[#393c42]">Profile Complete</h2>
+          <span className="text-[16px] font-medium tabular-nums text-[#30343a]">{profileCompletion}%</span>
         </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${profileCompletion}%` }} /></div>
-        <Link to="#personal" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-700">View account details <ChevronRight className="size-3.5" /></Link>
+        <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-[#e4e9e9]"><div className="h-full rounded-full bg-[#418b4b] transition-all" style={{ width: `${profileCompletion}%` }} /></div>
       </Card>
 
-      <section aria-labelledby="profile-shortcuts">
-        <SectionTitle id="profile-shortcuts">Account & services</SectionTitle>
-        <div className="grid grid-cols-3 gap-2.5">
-          {PROFILE_ACTIONS.map(({ to, label, icon: Icon, tone }) => (
-            <Link key={label} to={to} className="group flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-2xl bg-white px-2 py-3 text-center shadow-card ring-1 ring-slate-200/60 transition hover:-translate-y-0.5 hover:ring-brand-200">
-              <span className={`flex size-11 items-center justify-center rounded-2xl ${tone}`}><Icon className="size-[22px]" /></span>
-              <span className="text-[11px] font-semibold leading-tight text-slate-700">{label}</span>
-            </Link>
+      <button type="button" onClick={() => toast('Saved passenger details are not stored by this prototype.')} className="mx-3 flex min-h-[92px] w-[calc(100%-24px)] items-center gap-3 rounded-[18px] bg-[#fff0dd] px-4 py-3 text-left transition hover:bg-[#ffecd3] sm:mx-4 sm:w-[calc(100%-32px)] md:mx-0 md:w-full">
+        <span className="flex size-[48px] shrink-0 items-center justify-center rounded-full bg-[#ffe2a9] text-[#edb34d]"><Users className="size-7" fill="#f4c66b" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-[#17191e]">Saved Passengers</span><span className="mt-0.5 block text-[12px] text-[#58595a]">Add/Edit Passenger info</span></span>
+        <RefreshCw className="size-5 shrink-0 text-[#d7ae50]" />
+        <span className="flex h-[54px] min-w-[78px] items-center justify-center rounded-full bg-[#f6c55f] px-4 text-[14px] font-medium text-[#885d20]">Add</span>
+      </button>
+
+      <section aria-label="Profile shortcuts" className="px-3 sm:px-4 md:px-0">
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          {FEATURE_TILES.map(({ label, icon: Icon, tint, action }) => (
+            <ProfileTile key={action} label={label} Icon={Icon} tint={tint} onPress={action === 'biometric' ? undefined : () => onTilePress(action)}>
+              {action === 'biometric' ? <button type="button" role="switch" aria-checked="false" aria-label="Biometric login unavailable on web" disabled className="flex h-6 w-[72px] cursor-not-allowed items-center justify-between rounded-full border border-[#d2d2d2] bg-white px-1.5 text-[10px] text-[#696d71]"><span className="size-[17px] rounded-full bg-[#bfc2c7]" />Off</button> : null}
+            </ProfileTile>
           ))}
         </div>
       </section>
 
       {user.role === 'ADMIN' && (
-        <Link to="/admin" className="flex items-center gap-3 rounded-2xl bg-brand-900 p-4 text-white shadow-raised">
+        <Link to="/admin" className="mx-3 flex items-center gap-3 rounded-2xl bg-brand-900 p-4 text-white shadow-raised sm:mx-4 md:mx-0">
           <LayoutDashboard className="size-6 text-saffron-400" />
           <span className="flex-1"><span className="block font-bold">Admin dashboard</span><span className="block text-xs text-brand-200">Users, bookings, stations, health & logs</span></span>
           <ChevronRight className="size-5" />

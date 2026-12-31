@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StatusBar, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StatusBar, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Clock, CreditCard, Info, Mic, Search, Ticket, TrainFront, X, Zap } from 'lucide-react-native';
+import { ArrowDownUp, ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Clock, CreditCard, Info, Mic, RefreshCcw, Search, Ticket, TrainFront, Wallet, X, Zap } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -885,7 +885,7 @@ export function CheckoutScreen() {
       <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: '#0867F5' }}>
         <View style={{ backgroundColor: '#0867F5', paddingTop: 38, paddingBottom: 28, paddingHorizontal: 15 }}>
           <View style={{ height: 66, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'Journey' })} style={{ width: 58, height: 58, borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', borderRadius: 30, alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'Home' })} style={{ width: 58, height: 58, borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', borderRadius: 30, alignItems: 'center', justifyContent: 'center' }}>
               <ArrowLeft size={25} color="white" />
             </Pressable>
             <Text style={{ color: 'white', fontSize: 25, fontWeight: '700', letterSpacing: 0.2 }}>Make Payment</Text>
@@ -1057,7 +1057,7 @@ export function TicketScreen() {
       {booking.status === 'PENDING_PAYMENT' ? <AppButton title="Continue to test checkout" onPress={() => navigation.navigate('Checkout', { bookingId: booking.id })} /> : null}
       {booking.cancellable ? <AppButton title="Request simulated cancellation" danger onPress={cancel} /> : null}
       <AppButton title="My test tickets" onPress={() => navigation.navigate('MainTabs', { screen: 'Tickets' })} secondary />
-      <AppButton title="Book another journey" onPress={() => navigation.navigate('MainTabs', { screen: 'Journey' })} secondary />
+      <AppButton title="Book another journey" onPress={() => navigation.navigate('Unreserved')} secondary />
     </Page>
   );
 }
@@ -1099,65 +1099,198 @@ function OfflineBookingCard({ item, onOpen }: { item: OfflineMutation; onOpen: (
   );
 }
 
+type BookingFilter = 'upcoming' | 'completed' | 'cancelled' | 'all';
+
+const BOOKING_FILTERS: { value: BookingFilter; label: string }[] = [
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'all', label: 'All' },
+];
+
+const RECENT_BOOKING_WINDOW_MS = 45 * 24 * 60 * 60 * 1000;
+
+function isWithinRecentBookingWindow(booking: Booking, now: number) {
+  const createdAt = Date.parse(booking.createdAt);
+  return Number.isFinite(createdAt) && now - createdAt <= RECENT_BOOKING_WINDOW_MS;
+}
+
+function matchesBookingFilter(booking: Booking, filter: BookingFilter, now: number) {
+  const active = booking.status === 'CONFIRMED' && (!booking.validUntil || Date.parse(booking.validUntil) > now);
+  const completed = booking.status === 'CONFIRMED' && !!booking.validUntil && Date.parse(booking.validUntil) <= now;
+  if (filter === 'upcoming') return active;
+  if (filter === 'completed') return completed;
+  if (filter === 'cancelled') return booking.status === 'CANCELLED';
+  return true;
+}
+
+function ticketBookingDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: '2-digit', month: 'short', year: '2-digit' });
+}
+
+function shortStationName(value: string) {
+  return value.replace(/\bJunction\b/gi, 'Jn.').toLocaleUpperCase();
+}
+
+function TicketBookingCard({ booking, onBookAgain, onViewDetails }: { booking: Booking; onBookAgain: () => void; onViewDetails: () => void }) {
+  const journey = booking.type === 'UNRESERVED';
+  const ref = booking.bookingRef.replace(/^DEMO-UTS-/, '');
+  return (
+    <View style={{ marginHorizontal: 4, marginBottom: 18 }}>
+      <View style={{ borderWidth: 1.5, borderColor: '#489B70', borderRadius: 14, backgroundColor: '#FAFAFA' }}>
+        <View style={{ minHeight: 144, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 13 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <View style={{ borderRadius: 10, backgroundColor: '#F0DFF5', paddingHorizontal: 11, paddingVertical: 7 }}>
+              <Text style={{ color: '#A46BB1', fontSize: 13, fontWeight: '800' }}>{journey ? 'Unreserved' : 'Platform'}</Text>
+            </View>
+            <Text numberOfLines={1} style={{ flex: 1, textAlign: 'right', color: '#252A30', fontSize: 12, fontWeight: '700' }}>{journey ? 'UTS' : 'REF'}: {ref}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 14 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#A1A2A5', fontSize: 13 }}>Ticket Type</Text>
+              <Text style={{ color: '#24292E', fontSize: 13, fontWeight: '800', letterSpacing: 1, marginTop: 2 }}>{journey ? 'JOURNEY' : 'PLATFORM'}</Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'flex-end' }}>
+              <Text style={{ color: '#A1A2A5', fontSize: 13 }}>Booking Date</Text>
+              <Text numberOfLines={1} style={{ color: '#24292E', fontSize: 13, fontWeight: '800', marginTop: 2 }}>{ticketBookingDate(booking.createdAt)}</Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 13 }}>
+            <Text numberOfLines={1} style={{ flex: 1, color: '#15191E', fontSize: 13, fontWeight: '600' }}>{shortStationName(booking.source.name)}</Text>
+            {journey ? <Text numberOfLines={1} style={{ color: '#A2A5A8', fontSize: 11 }}>— {booking.distanceKm ?? '—'} km —</Text> : <Text style={{ color: '#A2A5A8', fontSize: 10 }}>PLATFORM ENTRY</Text>}
+            <Text numberOfLines={1} style={{ flex: 1, color: '#15191E', fontSize: 13, fontWeight: '600', textAlign: 'right' }}>{booking.destination ? shortStationName(booking.destination.name) : booking.source.code}</Text>
+          </View>
+        </View>
+        <View style={{ height: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#A9CBB7' }} />
+        <View style={{ height: 66, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
+          <Pressable accessibilityRole="button" onPress={onBookAgain} style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#2672BB', fontSize: 15, fontWeight: '700' }}>Book Again</Text>
+          </Pressable>
+          <View style={{ height: 28, borderLeftWidth: 1, borderColor: '#A4A4A4' }} />
+          <Pressable accessibilityRole="button" onPress={onViewDetails} style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#2672BB', fontSize: 15, fontWeight: '700' }}>View Details</Text>
+          </Pressable>
+        </View>
+      </View>
+      <View pointerEvents="none" style={{ position: 'absolute', top: 132, left: -9, width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: '#489B70', backgroundColor: 'white' }} />
+      <View pointerEvents="none" style={{ position: 'absolute', top: 132, right: -9, width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: '#489B70', backgroundColor: 'white' }} />
+    </View>
+  );
+}
+
+function BookingFilterBar({ filter, onChange }: { filter: BookingFilter; onChange: (filter: BookingFilter) => void }) {
+  return (
+    <View style={{ minHeight: 82, flexDirection: 'row', gap: 4, borderWidth: 1, borderColor: '#CBD4D8', borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: '#E2F6FC', paddingHorizontal: 6, paddingTop: 8, paddingBottom: 7 }}>
+      {BOOKING_FILTERS.map(({ value, label }) => {
+        const selected = filter === value;
+        return <Pressable key={value} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={() => onChange(value)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 13, backgroundColor: selected ? 'white' : 'transparent' }}>
+          <Wallet size={24} color={selected ? '#D5A64B' : '#868B8F'} fill={selected ? '#F0C86E' : 'none'} />
+          <Text style={{ color: selected ? '#B38949' : '#777D81', fontSize: 11, fontWeight: selected ? '700' : '500' }}>{label}</Text>
+        </Pressable>;
+      })}
+    </View>
+  );
+}
+
 export function TicketsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user, refresh } = useAuth();
-  const { mutations, revision, submit } = useOfflineSync();
-  const [scope, setScope] = useState<'active' | 'past'>('active');
-  const [page, setPage] = useState(1);
+  const { user } = useAuth();
+  const { mutations, revision } = useOfflineSync();
+  const [filter, setFilter] = useState<BookingFilter>('upcoming');
+  const [oldestFirst, setOldestFirst] = useState(false);
   const [items, setItems] = useState<Booking[]>([]);
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = async () => {
+
+  const load = React.useCallback(async () => {
     setBusy(true);
-    const path = `/bookings?scope=${scope}&page=${page}&pageSize=10`;
+    const path = '/bookings?scope=all&page=1&pageSize=100';
     try {
       const response = await api<{ bookings: Booking[]; meta: PageMeta }>(path);
-      setItems(response.bookings); setMeta(response.meta); setError('');
+      setItems(response.bookings.filter((booking) => isWithinRecentBookingWindow(booking, Date.now())));
+      setMeta(response.meta);
+      setError('');
       if (user) {
         await writeCachedBookingResponse(user.id, path, response).catch(() => undefined);
         await Promise.all(response.bookings.map((booking) => writeCachedBookingResponse(user.id, `/bookings/${booking.id}`, { booking }).catch(() => undefined)));
       }
     } catch (reason) {
       const cached = user ? await readCachedBookingResponse<{ bookings: Booking[]; meta: PageMeta }>(user.id, path).catch(() => null) : null;
-      if (cached) { setItems(cached.bookings); setMeta(cached.meta); setError(''); }
-      else setError(messageOf(reason));
-    }
-    finally { setBusy(false); }
-  };
-  useFocusEffect(React.useCallback(() => { void load(); }, [scope, page, revision]));
-  const cancel = (booking: Booking) => Alert.alert('Request cancellation?', 'The server decides whether the ticket is still cancellable. It will remain active until the server accepts your request.', [
-    { text: 'Keep', style: 'cancel' },
-    { text: 'Request cancellation', style: 'destructive', onPress: () => {
-      void submit<{ booking: Booking; refundPaise: number }>('BOOKING_CANCEL', { bookingId: booking.id })
-        .then(async (result) => {
-          if (result.state === 'PENDING') {
-            setInfo('Cancellation request is Pending sync. The ticket remains active and no refund is complete.');
-            return;
-          }
-          await refresh();
-          await load();
-        })
-        .catch((reason) => setError(messageOf(reason)));
-    } },
-  ]);
-  const localBookings = user ? mutations.filter((item) => item.userId === user.id && (item.operation === 'BOOKING_UNRESERVED' || item.operation === 'BOOKING_PLATFORM')) : [];
-  return <Page refreshing={busy}>
-    <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>My test tickets</Text>
-    <Notice tone="warning">Every booking shown here is simulated and not valid for travel.</Notice>
-    {localBookings.map((item) => <OfflineBookingCard key={item.id} item={item} onOpen={() => item.serverBookingId && navigation.navigate('Checkout', { bookingId: item.serverBookingId })} />)}
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      {(['active', 'past'] as const).map((value) => <Pressable key={value} onPress={() => { setScope(value); setPage(1); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 12, backgroundColor: scope === value ? COLORS.brand : 'white' }}><Text style={{ color: scope === value ? 'white' : COLORS.ink, fontWeight: '800' }}>{value === 'active' ? 'Active' : 'Past & cancelled'}</Text></Pressable>)}
+      if (cached) {
+        setItems(cached.bookings.filter((booking) => isWithinRecentBookingWindow(booking, Date.now())));
+        setMeta(cached.meta);
+        setError('');
+      } else setError(messageOf(reason));
+    } finally { setBusy(false); }
+  }, [user?.id]);
+
+  useFocusEffect(React.useCallback(() => { void load(); }, [load, revision]));
+
+  const now = Date.now();
+  const visibleBookings = items
+    .filter((booking) => matchesBookingFilter(booking, filter, now))
+    .sort((a, b) => (Date.parse(a.createdAt) - Date.parse(b.createdAt)) * (oldestFirst ? 1 : -1));
+  const localBookings = user && filter === 'all'
+    ? mutations.filter((item) => item.userId === user.id && (item.operation === 'BOOKING_UNRESERVED' || item.operation === 'BOOKING_PLATFORM'))
+    : [];
+  const filterLabel = BOOKING_FILTERS.find((item) => item.value === filter)?.label ?? 'All';
+  const visibleCount = visibleBookings.length + localBookings.length;
+
+  const openBooking = (booking: Booking) => navigation.navigate('Ticket', { bookingId: booking.id });
+  const bookAgain = (booking: Booking) => navigation.navigate(booking.type === 'PLATFORM' ? 'Platform' : 'Unreserved');
+  const pageBack = () => navigation.navigate('MainTabs', { screen: 'Home' });
+
+  return (
+    <View style={{ flex: 1, backgroundColor: 'white' }}>
+      <StatusBar barStyle="light-content" />
+      <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: '#0867F5' }}>
+        <View style={{ minHeight: 116, flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#0867F5', paddingHorizontal: 16, paddingVertical: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={pageBack} style={{ width: 54, height: 54, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 28, alignItems: 'center', justifyContent: 'center' }}>
+            <ArrowLeft size={24} color="white" />
+          </Pressable>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: 'white', fontSize: 21, fontWeight: '600' }}>My Bookings</Text>
+            <Text style={{ color: 'rgba(255,255,255,0.88)', fontSize: 14, lineHeight: 18, marginTop: 3 }}>Tickets from last 45 days are displayed</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={oldestFirst ? 'Sort newest first' : 'Sort oldest first'} onPress={() => setOldestFirst((value) => !value)} style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <ArrowDownWideNarrow size={28} color="white" />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={busy} onRefresh={() => void load()} tintColor="#0867F5" />}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 18 }}
+      >
+        {busy || error || visibleBookings.length > 0 || localBookings.length > 0 ? <View style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
+          <View style={{ width: 38 }} />
+          <Text style={{ color: '#409B70', fontSize: 16, fontWeight: '800' }}>{filterLabel} ({visibleCount})</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Refresh bookings" onPress={() => void load()} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+            <RefreshCcw size={20} color="#8B8E91" />
+          </Pressable>
+        </View> : null}
+
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        {busy && !items.length ? <Loading label="Loading bookings…" /> : null}
+        {!busy && !error && !visibleBookings.length && !localBookings.length ? <View style={{ flex: 1, minHeight: 340, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
+          <Ticket size={74} color="#D1D1D1" strokeWidth={3} />
+          <Text style={{ color: '#B3B6B8', fontSize: 15, textAlign: 'center', marginTop: 18 }}>No Tickets Found. Swipe down to refresh.</Text>
+        </View> : null}
+        {localBookings.map((item) => <OfflineBookingCard key={item.id} item={item} onOpen={() => item.serverBookingId && navigation.navigate('Checkout', { bookingId: item.serverBookingId })} />)}
+        {visibleBookings.map((booking) => <TicketBookingCard key={booking.id} booking={booking} onBookAgain={() => bookAgain(booking)} onViewDetails={() => openBooking(booking)} />)}
+        {meta && meta.total > items.length && <Text style={{ color: COLORS.muted, fontSize: 12, textAlign: 'center' }}>Showing recent bookings from the last 45 days.</Text>}
+      </ScrollView>
+
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={{ backgroundColor: '#E2F6FC' }}>
+        <BookingFilterBar filter={filter} onChange={setFilter} />
+      </SafeAreaView>
     </View>
-    {error ? <Notice tone="error">{error}</Notice> : null}
-    {info ? <Notice tone="warning">{info}</Notice> : null}
-    {items.map((booking) => <BookingCard key={booking.id} booking={booking} onPress={() => navigation.navigate('Ticket', { bookingId: booking.id })} onCancel={booking.cancellable ? () => cancel(booking) : undefined} />)}
-    {!busy && !items.length ? <Panel><Muted>{scope === 'active' ? 'No active test bookings.' : 'No past test bookings.'}</Muted></Panel> : null}
-    {meta && meta.totalPages > 1 ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><AppButton title="Previous" compact secondary disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))} /><Muted>Page {meta.page} of {meta.totalPages}</Muted><AppButton title="Next" compact secondary disabled={page >= meta.totalPages} onPress={() => setPage((value) => Math.min(meta.totalPages, value + 1))} /></View> : null}
-    <AppButton title="Refresh" secondary onPress={() => void load()} />
-  </Page>;
+  );
 }
 
 export function HistoryScreen() {

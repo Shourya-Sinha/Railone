@@ -181,8 +181,8 @@ export type PaymentInput =
 
 export type MainTabParamList = {
   Home: undefined;
-  Journey: undefined;
   Tickets: undefined;
+  Profile: undefined;
   More: undefined;
 };
 

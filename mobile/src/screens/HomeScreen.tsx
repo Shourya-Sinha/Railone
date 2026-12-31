@@ -115,7 +115,7 @@ export function HomeScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open profile and language preferences"
-        onPress={() => navigation.navigate('Profile')}
+        onPress={() => navigation.navigate('MainTabs', { screen: 'Profile' })}
         style={homeStyles.headerAction}
       >
         <Languages size={25} color={COLORS.brandDark} strokeWidth={2.2} />

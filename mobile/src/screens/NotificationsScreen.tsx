@@ -44,7 +44,7 @@ export function NotificationsScreen() {
     const ticket = /^\/tickets\/([^/?#]+)/.exec(link);
     if (ticket) navigation.navigate('Ticket', { bookingId: ticket[1]! });
     else if (link.startsWith('/wallet')) navigation.navigate('Wallet');
-    else if (link.startsWith('/profile')) navigation.navigate('Profile');
+    else if (link.startsWith('/profile')) navigation.navigate('MainTabs', { screen: 'Profile' });
     else navigation.navigate('MainTabs', { screen: 'Home' });
   };
 

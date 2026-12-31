@@ -119,6 +119,7 @@ export function AppShell() {
   const loc = useLocation();
   const fullScreenUnreserved = loc.pathname === '/unreserved';
   const fullScreenCheckout = /^\/checkout\//.test(loc.pathname);
+  const fullScreenTickets = loc.pathname === '/tickets';
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => setMenuOpen(false), [loc.pathname]);
@@ -158,14 +159,14 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main key={loc.pathname} className={clsx('mx-auto w-full max-w-3xl flex-1 px-4 pt-0 animate-fade-up md:px-8 md:pt-8 lg:max-w-4xl', fullScreenUnreserved ? 'pb-8 md:pb-12' : fullScreenCheckout ? 'pb-0 md:pb-12' : 'pb-28 md:pb-12')}>
+        <main key={loc.pathname} className={clsx('mx-auto w-full max-w-3xl flex-1 px-4 pt-0 animate-fade-up md:px-8 md:pt-8 lg:max-w-4xl', fullScreenUnreserved ? 'pb-8 md:pb-12' : fullScreenCheckout || fullScreenTickets ? 'pb-0 md:pb-12' : 'pb-28 md:pb-12')}>
           {!fullScreenCheckout && <OfflineQueueStatus />}
           <Outlet />
         </main>
       </div>
 
-      {/* Full-screen booking and checkout routes use their own back controls instead of the tab bar. */}
-      {!fullScreenUnreserved && !fullScreenCheckout && <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0867f5] pb-safe text-white shadow-[0_-5px_22px_rgba(13,75,180,0.16)] md:hidden" aria-label="Primary">
+      {/* Focused booking, checkout and My Bookings routes use their own back and status controls. */}
+      {!fullScreenUnreserved && !fullScreenCheckout && !fullScreenTickets && <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0867f5] pb-safe text-white shadow-[0_-5px_22px_rgba(13,75,180,0.16)] md:hidden" aria-label="Primary">
         <ul className="mx-auto flex max-w-2xl">
           {MOBILE_NAV.map(({ to, label, icon: Icon, end }) => (
             <li key={to} className="flex-1">
