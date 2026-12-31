@@ -27,9 +27,9 @@ function mockFetch() {
   });
 }
 
-function Harness({ exclude, onPick }: { exclude?: string; onPick?: (s: Station) => void }) {
+function Harness({ exclude, onPick, appearance, label = 'From' }: { exclude?: string; onPick?: (s: Station) => void; appearance?: 'default' | 'unreserved'; label?: 'From' | 'To' }) {
   const [v, setV] = useState<Station | null>(null);
-  return <StationField id="from" label="From" value={v} excludeCode={exclude} onChange={(s) => { setV(s); onPick?.(s); }} />;
+  return <StationField id={label.toLowerCase()} label={label} value={v} excludeCode={exclude} appearance={appearance} onChange={(s) => { setV(s); onPick?.(s); }} />;
 }
 
 function setup(props: Parameters<typeof Harness>[0] = {}) {
@@ -39,7 +39,7 @@ function setup(props: Parameters<typeof Harness>[0] = {}) {
 
 describe('StationPicker', () => {
   let fetchMock: ReturnType<typeof mockFetch>;
-  beforeEach(() => { fetchMock = mockFetch(); vi.stubGlobal('fetch', fetchMock); });
+  beforeEach(() => { localStorage.clear(); fetchMock = mockFetch(); vi.stubGlobal('fetch', fetchMock); });
   afterEach(() => vi.unstubAllGlobals());
 
   it('shows popular stations with codes beside names', async () => {
@@ -50,6 +50,30 @@ describe('StationPicker', () => {
     expect(opts).toHaveLength(3);
     expect(opts[0]).toHaveTextContent('Patna Junction');
     expect(opts[0]).toHaveTextContent('PNBE');
+  });
+
+  it('shows the Source search layout and lets the user select a recent station', async () => {
+    addRecentStation(STATIONS[2]!);
+    const onPick = vi.fn();
+    setup({ appearance: 'unreserved', onPick });
+    await userEvent.click(screen.getByRole('button', { name: /from: not selected/i }));
+
+    expect(screen.getByRole('dialog', { name: 'Search Station' })).toBeInTheDocument();
+    expect(screen.getByText('Source')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Select Station')).toBeInTheDocument();
+    const recent = await screen.findByRole('listbox', { name: /recent station searches/i });
+    const option = within(recent).getByRole('option');
+    expect(option).toHaveTextContent('HOWRAH JUNCTION - HWH');
+    expect(option).toHaveTextContent('WEST BENGAL');
+    await userEvent.click(option);
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ code: 'HWH' }));
+  });
+
+  it('uses the Destination label for the To station search', async () => {
+    setup({ appearance: 'unreserved', label: 'To' });
+    await userEvent.click(screen.getByRole('button', { name: /to: not selected/i }));
+    expect(screen.getByText('Destination')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Search destination' })).toBeInTheDocument();
   });
 
   it('autocompletes by name or code and selects with the keyboard', async () => {
