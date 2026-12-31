@@ -9,6 +9,7 @@ import { fmtDate, initials, inr } from '@/lib/format';
 import { passwordIssues } from '@/lib/validation';
 import type { User } from '@/lib/types';
 import { useAuth, ME_KEY } from '@/hooks/useAuth';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useToast } from '@/hooks/useToast';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import { PageHeader } from '@/components/PageHeader';
@@ -28,7 +29,8 @@ const PROFILE_ACTIONS = [
 ];
 
 export default function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
+  const { submit } = useOfflineSync();
   const qc = useQueryClient();
   const toast = useToast();
   const nav = useNavigate();
@@ -44,8 +46,21 @@ export default function ProfilePage() {
 
   const wallet = useQuery({ queryKey: ['wallet', 'summary'], queryFn: () => api<{ balancePaise: number }>('/wallet?pageSize=1') });
   const save = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api<{ user: User }>('/me', { method: 'PATCH', body }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ME_KEY }); },
+    mutationFn: (body: Record<string, unknown>) => submit<{ user: User }>('PROFILE_PATCH', body),
+    onSuccess: (result, body) => {
+      if (result.state === 'SYNCED') {
+        qc.invalidateQueries({ queryKey: ME_KEY });
+        return;
+      }
+      if (!user) return;
+      const preferences = body.preferences as Partial<User['preferences']> | undefined;
+      updateUser({
+        ...user,
+        ...(typeof body.name === 'string' ? { name: body.name } : {}),
+        ...(Object.prototype.hasOwnProperty.call(body, 'phone') ? { phone: body.phone as string | null } : {}),
+        ...(preferences ? { preferences: { ...user.preferences, ...preferences } } : {}),
+      });
+    },
   });
   const changePw = useMutation({
     mutationFn: () => api('/me/password', { body: { currentPassword: pw.current, newPassword: pw.next } }),
@@ -60,9 +75,14 @@ export default function ProfilePage() {
     if (phone && !/^[6-9]\d{9}$/.test(phone)) errs.phone = 'Enter a valid 10-digit mobile number';
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    save.mutate({ name: name.trim(), phone: phone || null }, { onSuccess: () => toast('Profile saved'), onError: (er) => er instanceof ApiError && setErrors(er.fieldErrors) });
+    save.mutate({ name: name.trim(), phone: phone || null }, {
+      onSuccess: (result) => toast(result.state === 'SYNCED' ? 'Profile saved' : 'Profile saved on this device · pending sync'),
+      onError: (er) => er instanceof ApiError && setErrors(er.fieldErrors),
+    });
   };
-  const setPref = (k: string, v: unknown) => save.mutate({ preferences: { [k]: v } }, { onSuccess: () => toast('Setting updated') });
+  const setPref = (k: string, v: unknown) => save.mutate({ preferences: { [k]: v } }, {
+    onSuccess: (result) => toast(result.state === 'SYNCED' ? 'Setting updated' : 'Setting saved on this device · pending sync'),
+  });
 
   const submitPw = (e: FormEvent) => {
     e.preventDefault();

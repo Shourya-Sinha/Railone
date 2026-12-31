@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import CookieManager from '@preeternal/react-native-cookie-manager';
 import { api, ApiError } from './api';
 import { getApiBaseUrl, initializeApiConfig } from './config';
@@ -9,38 +10,65 @@ type AuthValue = {
   user: User | null;
   unread: number;
   loading: boolean;
+  onlineAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  updateUser: (user: User) => void;
 };
 
 const AuthContext = createContext<AuthValue | null>(null);
+const CACHED_USER_KEY = 'railwayone.cachedUser.v1';
+
+async function persistUser(user: User | null) {
+  if (!user) {
+    await AsyncStorage.removeItem(CACHED_USER_KEY);
+    return;
+  }
+  // This cache only restores a local UI identity. It contains no password or session token and
+  // never authorizes a server request; queue sync waits for a successful /auth/me response.
+  await AsyncStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+}
 
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const [user, setUser] = useState<User | null>(null);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [onlineAuthenticated, setOnlineAuthenticated] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       const response = await api<{ user: User; unreadNotifications: number }>('/auth/me');
       setUser(response.user);
       setUnread(response.unreadNotifications ?? 0);
+      setOnlineAuthenticated(true);
+      await persistUser(response.user);
     } catch (error) {
+      setOnlineAuthenticated(false);
       if (error instanceof ApiError && error.status === 401) {
         setUser(null);
         setUnread(0);
+        await persistUser(null);
       }
-      // Keep an existing signed-in UI during transient network/server errors; a cold launch starts anonymous.
+      // Preserve a cached/in-memory identity during network or server failures for offline draft use.
     }
   }, []);
 
   useEffect(() => {
     let alive = true;
-    void initializeApiConfig()
-      .then(refresh)
-      .finally(() => { if (alive) setLoading(false); });
+    void (async () => {
+      try {
+        await initializeApiConfig();
+        const cached = await AsyncStorage.getItem(CACHED_USER_KEY);
+        if (alive && cached) {
+          try { setUser(JSON.parse(cached) as User); } catch { await persistUser(null); }
+        }
+      } finally {
+        if (alive) setLoading(false);
+      }
+      if (alive) void refresh();
+    })().catch(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [refresh]);
 
@@ -51,6 +79,8 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     const response = await api<{ user: User; unreadNotifications: number }>('/auth/me');
     setUser(response.user);
     setUnread(response.unreadNotifications ?? 0);
+    setOnlineAuthenticated(true);
+    await persistUser(response.user);
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -66,11 +96,20 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     await CookieManager.clearByName(getApiBaseUrl(), 'rw1_session').catch(() => false);
+    await persistUser(null);
     setUser(null);
     setUnread(0);
+    setOnlineAuthenticated(false);
   }, []);
 
-  const value = useMemo(() => ({ user, unread, loading, login, register, logout, refresh }), [user, unread, loading, login, register, logout, refresh]);
+  const updateUser = useCallback((next: User) => {
+    setUser(next);
+    void persistUser(next);
+  }, []);
+
+  const value = useMemo(() => ({ user, unread, loading, onlineAuthenticated, login, register, logout, refresh, updateUser }), [
+    user, unread, loading, onlineAuthenticated, login, register, logout, refresh, updateUser,
+  ]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

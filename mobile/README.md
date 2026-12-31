@@ -39,7 +39,11 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 On the Android emulator, the default is `http://10.0.2.2:4000/api` (the emulator's host-machine alias). On the sign-in screen, use **Configure API server** to change the API base URL. The setting is persisted locally; it is not a credential. Enter an HTTPS URL for non-local hosts. A physical device can use a reachable HTTPS host, or a private LAN address for debug builds.
 
-The native client sends the existing `X-RW1-Client` header and uses the API's HttpOnly `rw1_session` cookie. React Native networking stores the cookie in the platform cookie jar; the app uses the native cookie manager to flush/clear that session and does not copy the session token into AsyncStorage. AsyncStorage contains only the API base URL.
+The native client sends the existing `X-RW1-Client` header and uses the API's HttpOnly `rw1_session` cookie. React Native networking stores the cookie in the platform cookie jar; the app uses the native cookie manager to flush/clear that session and never copies the session token or password into AsyncStorage.
+
+## Offline behavior and local data
+
+AsyncStorage holds the API base URL, a cached server `User` DTO (no credentials or session token), the public sample-station catalog, account-tagged mutation records, and account-scoped booking snapshots. Cached identity is not authentication: queue sync waits for a successful server session check. Supported profile/preferences changes, booking requests and cancellation requests persist with a UUID idempotency key and visible `Pending`, `Syncing`, `Synced` or `Rejected` status. Booking drafts are not tickets; an estimate—including a cached estimate—is not an approved fare, and the server recalculates/validates before payment is offered. Cancellation remains pending until the server accepts it. Payment, wallet/top-up and password changes remain online-only. On sign-out, queued items stay attached to their account and are not sent under another account's session.
 
 The API base URL can also be set before a build in `src/config.ts`. Debug builds permit cleartext HTTP for local development; release builds reject cleartext traffic.
 
@@ -62,6 +66,7 @@ The current production dependency audit reports five moderate advisories and no 
 
 ## Screens and flows
 
+- Welcome screen on unauthenticated app launch, with sign-in, account creation, and a read-only guest preview; no unsupported phone-OTP or partner login is implied
 - Sign in, account creation, profile editing, password changes, preferences and sign out
 - Home shortcuts, unreserved journey fare/booking/review, simulated checkout and test ticket details/cancellation
 - Platform pass estimate, acknowledgement, simulated checkout and ticket details

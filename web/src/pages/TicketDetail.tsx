@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Printer, RotateCcw, XCircle } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { inr } from '@/lib/format';
 import type { Booking, BookingDetailsResponse } from '@/lib/types';
 import { useToast } from '@/hooks/useToast';
@@ -23,19 +24,22 @@ export default function TicketDetailPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const { refresh, user } = useAuth();
+  const { submit } = useOfflineSync();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isNew = params.get('new') === '1';
 
   const q = useQuery({ queryKey: ['booking', id], queryFn: () => api<BookingDetailsResponse>(`/bookings/${id}`) });
   const cancel = useMutation({
-    mutationFn: () => api<{ booking: Booking; refundPaise: number }>(`/bookings/${id}/cancel`, { method: 'POST' }),
-    onSuccess: (r) => {
-      qc.setQueryData<BookingDetailsResponse>(['booking', id], (old) => ({ ...(old ?? {}), booking: r.booking }));
+    mutationFn: () => submit<{ booking: Booking; refundPaise: number }>('BOOKING_CANCEL', { bookingId: id! }),
+    onSuccess: (result) => {
+      setConfirmOpen(false);
+      if (result.state === 'PENDING') return;
+      const response = result.data;
+      qc.setQueryData<BookingDetailsResponse>(['booking', id], (old) => ({ ...(old ?? {}), booking: response.booking }));
       qc.invalidateQueries({ queryKey: ['bookings'] });
       qc.invalidateQueries({ queryKey: ['wallet'] });
       refresh();
-      setConfirmOpen(false);
-      toast(`Cancelled · ${inr(r.refundPaise)} demo refund added to wallet`);
+      toast(`Cancellation accepted · ${inr(response.refundPaise)} demo refund added to wallet`);
     },
   });
 
@@ -66,7 +70,7 @@ export default function TicketDetailPage() {
           <Download className="size-4" /> Receipt (PDF)
         </a>
         {b.cancellable && (
-          <Button variant="outline" className="col-span-2 !text-red-700" icon={<XCircle className="size-4" />} onClick={() => { cancel.reset(); setConfirmOpen(true); }}>Cancel ticket (simulation)</Button>
+          <Button variant="outline" className="col-span-2 !text-red-700" icon={<XCircle className="size-4" />} onClick={() => { cancel.reset(); setConfirmOpen(true); }}>Request cancellation (simulation)</Button>
         )}
         <Button variant="secondary" className="col-span-2" icon={<RotateCcw className="size-4" />} onClick={() => nav(b.type === 'PLATFORM' ? `/platform?station=${b.source.code}` : `/unreserved?from=${b.source.code}&to=${b.destination?.code}`)}>
           Book again
@@ -77,20 +81,20 @@ export default function TicketDetailPage() {
       <Sheet
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title="Cancel this demo ticket?"
+        title="Request cancellation?"
         footer={
           <div className="grid grid-cols-2 gap-2.5">
             <Button variant="outline" onClick={() => setConfirmOpen(false)}>Keep ticket</Button>
-            <Button variant="danger" loading={cancel.isPending} onClick={() => cancel.mutate()}>Cancel ticket</Button>
+            <Button variant="danger" loading={cancel.isPending} onClick={() => cancel.mutate()}>Send cancellation request</Button>
           </div>
         }
       >
         <dl className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
           <div className="flex justify-between"><dt className="text-slate-600">Fare paid (demo)</dt><dd className="font-semibold">{inr(b.totalPaise)}</dd></div>
           <div className="flex justify-between"><dt className="text-slate-600">Clerkage ({b.passengers} × ₹15)</dt><dd className="font-semibold text-red-600">− {inr(Math.min(b.totalPaise, CLERKAGE_PER_PAX * b.passengers))}</dd></div>
-          <div className="flex justify-between border-t border-slate-200 pt-2"><dt className="font-bold">Demo refund to wallet</dt><dd className="text-lg font-extrabold text-emerald-700">{inr(refund)}</dd></div>
+          <div className="flex justify-between border-t border-slate-200 pt-2"><dt className="font-bold">Estimated demo refund if accepted</dt><dd className="text-lg font-extrabold text-emerald-700">{inr(refund)}</dd></div>
         </dl>
-        <p className="mt-3 text-xs text-slate-500">This simulates a cancellation. The refund is credited instantly to your demo wallet; no real money is involved.</p>
+        <p className="mt-3 text-xs text-slate-500">This sends a cancellation request. The server may reject it if the ticket is no longer cancellable. The booking and refund are not complete until the server accepts; while offline, the ticket remains active.</p>
         {cancel.isError && <Alert tone="error" className="mt-3">{(cancel.error as ApiError).message}</Alert>}
       </Sheet>
     </div>

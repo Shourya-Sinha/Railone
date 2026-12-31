@@ -9,6 +9,7 @@ import {
   bookingDTO, bookingPaymentDTO, cancelBooking, createPlatformBooking, createUnreservedBooking, expireStaleBookings, getUserBooking, payForBooking,
 } from '../services/bookingService.js';
 import { renderReceiptPdf } from '../services/receipt.js';
+import { normalizeMutationKey } from '../services/idempotency.js';
 
 export const PaymentSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('WALLET') }),
@@ -43,12 +44,12 @@ export const bookingsRouter = Router();
 
 bookingsRouter.post('/unreserved', async (req, res) => {
   const body = parse(UnreservedBody, req.body);
-  res.status(201).json({ booking: await createUnreservedBooking(req.user!.id, body, req.ip) });
+  res.status(201).json({ booking: await createUnreservedBooking(req.user!.id, body, req.ip, normalizeMutationKey(req.get('Idempotency-Key'))) });
 });
 
 bookingsRouter.post('/platform', async (req, res) => {
   const body = parse(PlatformBody, req.body);
-  res.status(201).json({ booking: await createPlatformBooking(req.user!.id, body, req.ip) });
+  res.status(201).json({ booking: await createPlatformBooking(req.user!.id, body, req.ip, normalizeMutationKey(req.get('Idempotency-Key'))) });
 });
 
 bookingsRouter.get('/', async (req, res) => {
@@ -83,7 +84,7 @@ bookingsRouter.post('/:id/pay', paymentLimiter, async (req, res) => {
 });
 
 bookingsRouter.post('/:id/cancel', async (req, res) => {
-  res.json(await cancelBooking(req.user!.id, String(req.params.id), req.ip));
+  res.json(await cancelBooking(req.user!.id, String(req.params.id), req.ip, normalizeMutationKey(req.get('Idempotency-Key'))));
 });
 
 bookingsRouter.get('/:id/receipt.pdf', async (req, res) => {

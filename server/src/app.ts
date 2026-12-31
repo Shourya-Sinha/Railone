@@ -46,7 +46,7 @@ export function createApp() {
       crossOriginEmbedderPolicy: false,
     }),
   );
-  app.use(cors({ origin: corsOrigins, credentials: true, allowedHeaders: ['Content-Type', 'X-RW1-Client', 'X-Request-Id'] }));
+  app.use(cors({ origin: corsOrigins, credentials: true, allowedHeaders: ['Content-Type', 'X-RW1-Client', 'X-Request-Id', 'Idempotency-Key'] }));
   app.use(requestId);
   app.use(express.json({ limit: '32kb' }));
   app.use(cookieParser());

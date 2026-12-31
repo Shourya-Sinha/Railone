@@ -23,9 +23,11 @@ A full-stack demo with an installable PWA and a separate bare React Native clien
 - **Platform ticket:** ₹10 per person, valid for 2 hours.
 - **Reserved search:** mock class availability and days of run.
 - **PNR status** and **running status**, both simulated.
-- **Station search:** dataset-backed autocomplete by name, city or code, with codes shown beside names. Popular stations, recent searches (localStorage) and graceful handling of unknown stations.
+- **Station search:** dataset-backed autocomplete by name, city or code, with codes shown beside names. Popular stations, recent searches (localStorage) and graceful handling of unknown stations. The PWA and native client cache the sample station catalog for offline selection.
 - **Ticket detail:** a compact ticket card with the persisted booking reference, route, passenger counts, ticket/train type, class and fare, plus the actual booking status and server-provided validity. It includes stable display-only demo codes and a five-minute countdown that expires without changing the booking; no QR code is shown. The ticket is print-friendly, has a **downloadable PDF receipt** and a **cancellation simulation** with a refund preview, and carries the disclaimer **“DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL.”**
 - **My tickets** (active/past), **booking history** (filters), and a **wallet** with demo top-ups and a transaction ledger.
+- **Offline-first mutations:** web uses IndexedDB and mobile uses AsyncStorage + NetInfo for account-scoped pending/syncing/synced/rejected queue states. Booking requests remain drafts—not tickets—and cached fare estimates are not approved; the server validates and calculates the amount before payment. Cancellation stays pending until accepted. Payments, wallet/top-ups and password changes remain online-only.
+- **Welcome landing page** for unauthenticated web/native launches: sign in, create a demo account, or open a limited read-only guest preview. The layout follows the supplied light-blue welcome-page reference while keeping RailwayOne Pro's independent demo branding; no unsupported phone-OTP or third-party railway sign-in is implied.
 - **Profile and settings**, including PWA install. Also **notifications**, **help and support** (FAQ search plus a demo support form), and **login/register**. The prototype notice appears at login and each demo ticket includes an explicit non-travel disclaimer.
 - Skeleton loaders, empty and error states, inline validation, toasts, accessible forms (labels, `aria-*`, keyboard listbox, 44px+ touch targets, focus rings) and reduced-motion support.
 
@@ -43,6 +45,7 @@ A full-stack demo with an installable PWA and a separate bare React Native clien
 - RBAC middleware, CSRF header check, Helmet CSP, and rate limiting (global, auth and payments).
 - **Server-side fare calculation** from a clearly versioned demo fare table.
 - Payment simulator, audit logging, error logging (server and client), Prisma migrations and an idempotent seed.
+- Durable idempotency receipts for offline-capable booking creation, profile patches and cancellation requests; receipt and domain response persist transactionally per account/key, with mismatched key reuse rejected.
 
 **Native mobile client** (`mobile/`): a separate bare React Native app with Home, Journey, Tickets and More tabs; account, booking, wallet, notification, support and admin flows; and the same API/session model. It is a prototype client: schedules, fares, availability, tickets and payments remain simulated. See **[mobile/README.md](mobile/README.md)** for setup, API-server configuration and debug/release build instructions. The JavaScript app passes its typecheck and Jest tests; a native APK build/device run has not been verified here.
 
@@ -154,7 +157,8 @@ npm run typecheck         # strict TypeScript for server + web
 | `web/src/lib/__tests__/*.test.ts` | Client validation, recent searches, IST dates, payment input, open-redirect guard |
 | `web/e2e/*.spec.ts` | Login-only warning visibility; full unreserved booking with failed then successful payment, ticket preview countdown and cancellation; platform ticket; RBAC; admin; session lifecycle |
 | `mobile/__tests__/App.test.tsx` | Root native app shell render smoke test |
-| `mobile/src/__tests__/config.test.ts` | Native-client API URL normalization, local HTTP policy, HTTPS enforcement and credential rejection (Jest: 2 suites, 4 tests total) |
+| `mobile/src/__tests__/config.test.ts` | Native-client API URL normalization, local HTTP policy, HTTPS enforcement and credential rejection |
+| `mobile/src/__tests__/offlineQueue.test.ts` | UUID idempotency-key shape, account-scoped durable queue persistence and malformed-record rejection (Jest: 3 suites, 7 tests total) |
 
 The integration tests use an **isolated Postgres schema** (`rw1_test`, or `DATABASE_URL_TEST`), which is migrated and seeded automatically. They never touch your dev data.
 

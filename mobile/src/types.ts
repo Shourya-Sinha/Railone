@@ -184,7 +184,9 @@ export type MainTabParamList = {
 
 export type RootStackParamList = {
   Login: undefined;
+  SignIn: undefined;
   Register: undefined;
+  GuestPreview: undefined;
   MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
   Platform: undefined;
   Checkout: { bookingId: string };

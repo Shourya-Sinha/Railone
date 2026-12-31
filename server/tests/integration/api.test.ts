@@ -219,6 +219,44 @@ d('RailwayOne Pro API', () => {
       expect((await other.post(`/api/bookings/${created.body.booking.id}/pay`).set(H).send({ method: 'WALLET' })).status).toBe(404);
     });
 
+    it('replays offline-capable mutations idempotently and rejects key reuse with a different request', async () => {
+      const a = await register('offline-idempotency');
+      const key = '9db91540-03a3-4c09-ae85-a850cc12be9c';
+      const body = { from: 'BKG', to: 'PNBE', journeyDate: istToday(), trainType: 'EXPRESS', adults: 1, children: 0 };
+
+      const [first, concurrentRetry] = await Promise.all([
+        a.post('/api/bookings/unreserved').set(H).set('Idempotency-Key', key).send(body),
+        a.post('/api/bookings/unreserved').set(H).set('Idempotency-Key', key).send(body),
+      ]);
+      expect(first.status).toBe(201);
+      expect(concurrentRetry.status).toBe(201);
+      expect(concurrentRetry.body.booking.id).toBe(first.body.booking.id);
+      expect((await a.get('/api/bookings?pageSize=20')).body.meta.total).toBe(1);
+
+      const reused = await a.post('/api/bookings/unreserved').set(H).set('Idempotency-Key', key).send({ ...body, adults: 2 });
+      expect(reused.status).toBe(409);
+      expect(reused.body.error.code).toBe('CONFLICT');
+
+      const profileKey = '80879139-7f1e-40f2-8d5a-7cc174ed15ed';
+      const profileBody = { name: 'Offline Profile', preferences: { notifyOffers: true } };
+      const profileFirst = await a.patch('/api/me').set(H).set('Idempotency-Key', profileKey).send(profileBody);
+      const profileRetry = await a.patch('/api/me').set(H).set('Idempotency-Key', profileKey).send(profileBody);
+      expect(profileFirst.status).toBe(200);
+      expect(profileRetry.body.user).toEqual(profileFirst.body.user);
+      expect((await a.patch('/api/me').set(H).set('Idempotency-Key', profileKey).send({ ...profileBody, name: 'Different name' })).status).toBe(409);
+
+      const paid = await a.post(`/api/bookings/${first.body.booking.id}/pay`).set(H).send({ method: 'DEMO_UPI', upiId: 'success@demoupi' });
+      expect(paid.status).toBe(200);
+      const cancellationKey = '6cdb3429-d918-4336-b8a2-2d1cb1e6b981';
+      const cancellation = await a.post(`/api/bookings/${first.body.booking.id}/cancel`).set(H).set('Idempotency-Key', cancellationKey);
+      const cancellationRetry = await a.post(`/api/bookings/${first.body.booking.id}/cancel`).set(H).set('Idempotency-Key', cancellationKey);
+      expect(cancellation.status).toBe(200);
+      expect(cancellationRetry.body).toEqual(cancellation.body);
+      const refunds = await a.get('/api/wallet?type=REFUND&pageSize=20');
+      expect(refunds.body.transactions).toHaveLength(1);
+      expect((await a.get('/api/wallet')).body.balancePaise).toBe(50_000 + cancellation.body.refundPaise);
+    });
+
     it('issues non-cancellable platform tickets', async () => {
       const a = await register('platform');
       const created = await a.post('/api/bookings/platform').set(H).send({ station: 'PNBE', persons: 3 });

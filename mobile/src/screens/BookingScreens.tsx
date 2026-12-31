@@ -3,7 +3,12 @@ import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { api, messageOf } from '../api';
+import { api, isTemporaryApiFailure, messageOf } from '../api';
+import { useOfflineSync } from '../OfflineSyncContext';
+import {
+  readCachedBookingResponse, readCachedStations, writeCachedBookingResponse, writeCachedStations,
+  type OfflineMutation,
+} from '../offlineQueue';
 import { useAuth } from '../AuthContext';
 import type { Booking, BookingDetailsResponse, FareQuote, PageMeta, PaymentInput, RootStackParamList, Station, TrainSearch, TrainType } from '../types';
 import { AppButton, COLORS, Counter, Field, formatDate, formatDateTime, Loading, Money, Muted, Notice, Page, Panel, SectionTitle, styles } from '../ui';
@@ -34,9 +39,23 @@ export function useStations() {
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
-    void api<{ results: Station[] }>('/stations?limit=50')
-      .then((response) => { if (alive) setStations(response.results); })
-      .catch((reason) => { if (alive) setError(messageOf(reason)); });
+    let loadedFromServer = false;
+    void readCachedStations().then((cached) => {
+      if (alive && !loadedFromServer && cached.length) setStations(cached);
+    }).catch(() => undefined);
+    void api<{ results: Station[] }>('/stations?limit=500')
+      .then((response) => {
+        loadedFromServer = true;
+        if (alive) { setStations(response.results); setError(''); }
+        void writeCachedStations(response.results).catch(() => undefined);
+      })
+      .catch(async (reason) => {
+        if (!alive) return;
+        const cached = await readCachedStations().catch(() => []);
+        if (!alive) return;
+        if (cached.length) { setStations((current) => current.length ? current : cached); setError(''); }
+        else setError(messageOf(reason));
+      });
     return () => { alive = false; };
   }, []);
   return { stations, error };
@@ -71,7 +90,15 @@ export function StationPicker({
     const timer = setTimeout(() => {
       void api<{ results: Station[] }>(`/stations?q=${encodeURIComponent(query.trim())}&limit=30`)
         .then((response) => { if (alive) { setChoices(response.results); setError(''); } })
-        .catch((reason) => { if (alive) setError(messageOf(reason)); });
+        .catch((reason) => {
+          if (!alive) return;
+          const needle = query.trim().toLocaleLowerCase();
+          const cached = stations.filter((station) =>
+            [station.code, station.name, station.city, station.state ?? ''].some((value) => value.toLocaleLowerCase().includes(needle)),
+          );
+          setChoices(cached);
+          setError(cached.length ? 'Showing cached station matches. Recheck route details when online.' : messageOf(reason));
+        });
     }, 220);
     return () => { alive = false; clearTimeout(timer); };
   }, [query, visible, stations]);
@@ -88,7 +115,7 @@ export function StationPicker({
         <Page>
           <SectionTitle>Choose {label.toLowerCase()}</SectionTitle>
           <Field label="Find a station" value={query} onChangeText={setQuery} placeholder="Station name, city or code" autoCapitalize="characters" />
-          {error ? <Notice tone="error">{error}</Notice> : null}
+          {error ? <Notice tone={error.startsWith('Showing cached') ? 'warning' : 'error'}>{error}</Notice> : null}
           {filtered.map((station) => (
             <Pressable key={station.code} onPress={() => { onSelect(station); setVisible(false); }} style={{ backgroundColor: 'white', borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, padding: 13 }}>
               <Text style={{ fontWeight: '800', color: COLORS.ink }}>{station.name} <Text style={{ color: COLORS.brandDark }}>({station.code})</Text></Text>
@@ -142,6 +169,7 @@ function StepBar({ step }: { step: 'journey' | 'passengers' | 'review' }) {
 export function JourneyScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
+  const { online, onlineAuthenticated, submit } = useOfflineSync();
   const { stations, error: stationError } = useStations();
   const today = useToday();
   const [from, setFrom] = useState<Station | null>(null);
@@ -152,9 +180,11 @@ export function JourneyScreen() {
   const [trainType, setTrainType] = useState<TrainType>(user?.preferences.defaultTrainType ?? 'EXPRESS');
   const [step, setStep] = useState<'journey' | 'passengers' | 'review'>('journey');
   const [fare, setFare] = useState<FareQuote | null>(null);
+  const [quoteUnavailable, setQuoteUnavailable] = useState(false);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
 
   useEffect(() => {
     if (stations.length && !from) setFrom(stations.find((station) => station.code === 'BKG') ?? stations[0] ?? null);
@@ -163,6 +193,7 @@ export function JourneyScreen() {
   useEffect(() => {
     setTrainType(user?.preferences.defaultTrainType ?? 'EXPRESS');
     setFare(null);
+    setQuoteUnavailable(false);
     setAgree(false);
   }, [user?.preferences.defaultTrainType]);
 
@@ -184,29 +215,33 @@ export function JourneyScreen() {
       setError('Choose 1–4 passengers, including at least one adult.');
       return;
     }
-    setBusy(true); setError(''); setFare(null);
+    setBusy(true); setError(''); setInfo(''); setFare(null); setQuoteUnavailable(false);
     try {
       const response = await api<{ quote: FareQuote }>('/fares/quote', {
         method: 'POST', body: { type: 'UNRESERVED', from: from.code, to: to.code, journeyDate: date, trainType, adults, children },
       });
       setFare(response.quote);
-    } catch (reason) { setError(messageOf(reason)); }
+    } catch (reason) {
+      setError(messageOf(reason));
+      setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+    }
     finally { setBusy(false); }
   };
 
   const createBooking = async () => {
-    if (!from || !to || !fare || !agree) return;
-    setBusy(true); setError('');
+    if (!from || !to || (!fare && !quoteUnavailable && online) || !agree) return;
+    setBusy(true); setError(''); setInfo('');
     try {
-      const response = await api<{ booking: Booking }>('/bookings/unreserved', {
-        method: 'POST', body: { from: from.code, to: to.code, journeyDate: date, trainType, adults, children },
+      const result = await submit<{ booking: Booking }>('BOOKING_UNRESERVED', {
+        from: from.code, to: to.code, journeyDate: date, trainType, adults, children,
       });
-      navigation.navigate('Checkout', { bookingId: response.booking.id });
+      if (result.state === 'SYNCED') navigation.navigate('Checkout', { bookingId: result.data.booking.id });
+      else setInfo('Saved on this device as a Pending sync draft. It is not a ticket; the server must accept it before online payment is available.');
     } catch (reason) { setError(messageOf(reason)); }
     finally { setBusy(false); }
   };
 
-  const changed = (update: () => void) => { update(); setFare(null); setAgree(false); setError(''); };
+  const changed = (update: () => void) => { update(); setFare(null); setQuoteUnavailable(false); setAgree(false); setError(''); setInfo(''); };
 
   return (
     <Page refreshing={busy}>
@@ -245,21 +280,22 @@ export function JourneyScreen() {
           <AppButton title="Calculate prototype fare" onPress={() => void getFare()} loading={busy} disabled={!from || !to || totalPassengers < 1 || totalPassengers > 4 || adults < 1} />
           {error ? <Notice tone="error">{error}</Notice> : null}
         </Panel>
-        {fare ? <FarePanel fare={fare} warning="This is an indicative prototype estimate, not a railway quote. The displayed distance is geographic demo distance, not verified rail mileage." /> : null}
-        {fare ? <AppButton title="Review booking" onPress={() => { setError(''); setStep('review'); }} /> : null}
+        {fare ? <FarePanel fare={fare} warning={!online || !onlineAuthenticated ? 'Cached estimate only—not an approved fare for this pending draft. The server will validate the journey and calculate the fare after sync; payment remains unavailable until acceptance.' : 'This is an indicative prototype estimate, not a railway quote. The displayed distance is geographic demo distance, not verified rail mileage.'} /> : null}
+        {!fare && (quoteUnavailable || !online) ? <Notice tone="warning">The fare server is unavailable. You can save a Pending sync draft without a quote; the server will validate the route and fare before any payment is possible.</Notice> : null}
+        {fare || quoteUnavailable || !online ? <AppButton title={fare ? 'Review booking' : 'Continue offline without fare'} onPress={() => { setError(''); setStep('review'); }} disabled={!fare && !quoteUnavailable && online} /> : null}
       </> : null}
 
-      {step === 'review' && fare ? <>
+      {step === 'review' && (fare || quoteUnavailable || !online) ? <>
         <Panel>
           <SectionTitle>Review your booking</SectionTitle>
           <Text style={{ color: COLORS.brandDark, fontWeight: '900', fontSize: 18 }}>{from?.code} → {to?.code}</Text>
           <Muted>{from?.name} → {to?.name}</Muted>
           <Muted>{formatDate(date)} · {TRAIN_LABEL[trainType]} · {adults} adult{adults === 1 ? '' : 's'}{children ? `, ${children} child${children === 1 ? '' : 'ren'}` : ''}</Muted>
-          <Notice tone="warning">No individual train is selected and no seat is reserved. This creates only a simulated booking record.</Notice>
-          {fare.distanceKm ? <Muted>Approx. {fare.distanceKm} km geographic estimate; not rail mileage or chargeable distance.</Muted> : null}
+          <Notice tone="warning">No individual train is selected or seat reserved. This is a simulated booking request only; it is not a travel ticket.</Notice>
+          {fare?.distanceKm ? <Muted>Approx. {fare.distanceKm} km geographic estimate; not rail mileage or chargeable distance.</Muted> : null}
           {isBkgShortRoute ? <Notice>BKG route fare inputs use the prototype’s short-route table estimates. Route mileage and live fare have not been verified.</Notice> : null}
         </Panel>
-        <FarePanel fare={fare} />
+        {fare ? <FarePanel fare={fare} warning={!online || !onlineAuthenticated ? 'This cached estimate is not an approved fare for a pending draft. The server will calculate the fare after sync, before payment.' : 'Indicative prototype estimate only; this is not a railway quote.'} /> : <Notice tone="warning">No fare quote is available offline. The server must accept this draft and calculate the final amount before online payment. Do not treat this as a ticket.</Notice>}
         <Panel>
           <SectionTitle>Prototype acknowledgement</SectionTitle>
           <Notice tone="warning">The ticket will be invalid for travel. No real payment will be processed. A QR code, if shown, is only test output.</Notice>
@@ -268,7 +304,8 @@ export function JourneyScreen() {
             <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this is a simulated prototype booking.</Text>
           </Pressable>
           {error ? <Notice tone="error">{error}</Notice> : null}
-          <AppButton title="Confirm and continue to test checkout" onPress={() => void createBooking()} loading={busy} disabled={!agree} />
+          {info ? <Notice tone="warning">{info}</Notice> : null}
+          <AppButton title={fare && online && onlineAuthenticated ? 'Confirm and continue to test checkout' : 'Save Pending sync draft'} onPress={() => void createBooking()} loading={busy} disabled={!agree} />
           <AppButton title="Back to passenger details" onPress={() => setStep('passengers')} secondary />
         </Panel>
       </> : null}
@@ -278,30 +315,37 @@ export function JourneyScreen() {
 
 export function PlatformScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { online, onlineAuthenticated, submit } = useOfflineSync();
   const { stations, error: stationError } = useStations();
   const [station, setStation] = useState<Station | null>(null);
   const [persons, setPersons] = useState(1);
   const [fare, setFare] = useState<FareQuote | null>(null);
+  const [quoteUnavailable, setQuoteUnavailable] = useState(false);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   useEffect(() => { if (stations.length && !station) setStation(stations.find((value) => value.code === 'BKG') ?? stations[0] ?? null); }, [stations, station]);
 
   const estimate = async () => {
     if (!station) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setInfo(''); setQuoteUnavailable(false);
     try {
       const response = await api<{ quote: FareQuote }>('/fares/quote', { method: 'POST', body: { type: 'PLATFORM', station: station.code, persons } });
       setFare(response.quote);
-    } catch (reason) { setError(messageOf(reason)); }
+    } catch (reason) {
+      setError(messageOf(reason));
+      setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+    }
     finally { setBusy(false); }
   };
   const create = async () => {
     if (!station || !agree) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setInfo('');
     try {
-      const response = await api<{ booking: Booking }>('/bookings/platform', { method: 'POST', body: { station: station.code, persons } });
-      navigation.navigate('Checkout', { bookingId: response.booking.id });
+      const result = await submit<{ booking: Booking }>('BOOKING_PLATFORM', { station: station.code, persons });
+      if (result.state === 'SYNCED') navigation.navigate('Checkout', { bookingId: result.data.booking.id });
+      else setInfo('Saved on this device as a Pending sync draft. It is not a ticket; wait for server acceptance before online payment.');
     } catch (reason) { setError(messageOf(reason)); }
     finally { setBusy(false); }
   };
@@ -312,22 +356,22 @@ export function PlatformScreen() {
       <Notice tone="warning">{PROTOTYPE_NOTICE}</Notice>
       <Panel>
         {stationError ? <Notice tone="error">{stationError}</Notice> : null}
-        <StationPicker label="Station" stations={stations} selected={station} onSelect={(value) => { setStation(value); setFare(null); setAgree(false); }} />
-        <Counter label="Visitors" value={persons} min={1} max={4} onChange={(value) => { setPersons(value); setFare(null); setAgree(false); }} />
+        <StationPicker label="Station" stations={stations} selected={station} onSelect={(value) => { setStation(value); setFare(null); setQuoteUnavailable(false); setAgree(false); setInfo(''); }} />
+        <Counter label="Visitors" value={persons} min={1} max={4} onChange={(value) => { setPersons(value); setFare(null); setQuoteUnavailable(false); setAgree(false); setInfo(''); }} />
         <Notice>Prototype rule: simulated platform pass is valid for two hours after payment and cannot be cancelled.</Notice>
         <AppButton title="Estimate test charge" onPress={() => void estimate()} loading={busy} disabled={!station} />
       </Panel>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {fare ? <>
-        <FarePanel fare={fare} />
-        <Panel>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agree }} onPress={() => setAgree((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
-            <View style={{ height: 22, width: 22, borderWidth: 2, borderRadius: 6, borderColor: agree ? COLORS.brand : COLORS.line, backgroundColor: agree ? COLORS.brand : 'white', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'white', fontWeight: '900' }}>{agree ? '✓' : ''}</Text></View>
-            <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this is a simulated platform pass.</Text>
-          </Pressable>
-          <AppButton title="Continue to test checkout" onPress={() => void create()} loading={busy} disabled={!agree} />
-        </Panel>
-      </> : null}
+      {fare ? <FarePanel fare={fare} warning={!online || !onlineAuthenticated ? 'This cached estimate is not an approved fare for a pending draft. The server will validate the station and calculate the current amount after sync.' : 'Indicative prototype estimate only; this is not a railway quote.'} /> : null}
+      {!fare && (quoteUnavailable || !online) ? <Notice tone="warning">No fare quote is available offline. Save a Pending sync draft; the server will validate it and set the amount before payment is available.</Notice> : null}
+      {fare || quoteUnavailable || !online ? <Panel>
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agree }} onPress={() => setAgree((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+          <View style={{ height: 22, width: 22, borderWidth: 2, borderRadius: 6, borderColor: agree ? COLORS.brand : COLORS.line, backgroundColor: agree ? COLORS.brand : 'white', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'white', fontWeight: '900' }}>{agree ? '✓' : ''}</Text></View>
+          <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this is a simulated platform pass.</Text>
+        </Pressable>
+        {info ? <Notice tone="warning">{info}</Notice> : null}
+        <AppButton title={fare && online && onlineAuthenticated ? 'Continue to test checkout' : 'Save Pending sync draft'} onPress={() => void create()} loading={busy} disabled={!agree} />
+      </Panel> : null}
     </Page>
   );
 }
@@ -440,28 +484,46 @@ export function CheckoutScreen() {
 export function TicketScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Ticket'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
+  const { submit, revision } = useOfflineSync();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [working, setWorking] = useState(false);
+  const [info, setInfo] = useState('');
+  const [offlineCached, setOfflineCached] = useState(false);
   useEffect(() => {
     let alive = true;
     void api<BookingDetailsResponse>(`/bookings/${route.params.bookingId}`)
-      .then((response) => { if (alive) setBooking(response.booking); })
-      .catch((reason) => { if (alive) setError(messageOf(reason)); })
+      .then((response) => {
+        if (alive) { setBooking(response.booking); setOfflineCached(false); }
+        if (user) void writeCachedBookingResponse(user.id, `/bookings/${route.params.bookingId}`, response).catch(() => undefined);
+      })
+      .catch(async (reason) => {
+        const cached = user ? await readCachedBookingResponse<BookingDetailsResponse>(user.id, `/bookings/${route.params.bookingId}`).catch(() => null) : null;
+        if (alive && cached?.booking) { setBooking(cached.booking); setOfflineCached(true); setError(''); }
+        else if (alive) setError(messageOf(reason));
+      })
       .finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; };
-  }, [route.params.bookingId]);
+  }, [route.params.bookingId, revision, user?.id]);
 
   const cancel = () => {
     if (!booking) return;
-    Alert.alert('Cancel this test booking?', 'This only changes a simulated booking. Any refund is a non-monetary adjustment to test wallet credits.', [
+    Alert.alert('Request cancellation?', 'The server will decide whether this simulated booking is still cancellable. It will not be marked cancelled or refunded until the server accepts the request.', [
       { text: 'Keep booking', style: 'cancel' },
-      { text: 'Cancel booking', style: 'destructive', onPress: () => {
-        setWorking(true); setError('');
-        void api<{ booking: Booking; refundPaise: number }>(`/bookings/${booking.id}/cancel`, { method: 'POST' })
-          .then(async (response) => { setBooking(response.booking); await refresh(); Alert.alert('Test booking cancelled', `Simulated wallet refund: ₹${(response.refundPaise / 100).toFixed(2)}. No money was returned.`); })
+      { text: 'Request cancellation', style: 'destructive', onPress: () => {
+        setWorking(true); setError(''); setInfo('');
+        void submit<{ booking: Booking; refundPaise: number }>('BOOKING_CANCEL', { bookingId: booking.id })
+          .then(async (result) => {
+            if (result.state === 'PENDING') {
+              setInfo('Cancellation request saved as Pending sync. The ticket remains active until the server accepts it.');
+              return;
+            }
+            setBooking(result.data.booking);
+            await refresh();
+            Alert.alert('Cancellation accepted', `Simulated wallet refund: ₹${(result.data.refundPaise / 100).toFixed(2)}. No money was returned.`);
+          })
           .catch((reason) => setError(messageOf(reason)))
           .finally(() => setWorking(false));
       } },
@@ -473,6 +535,7 @@ export function TicketScreen() {
   return (
     <Page topSafeArea={false} refreshing={working}>
       <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Booking details</Text>
+      {offlineCached ? <Notice tone="warning">Offline copy · booking status may be stale. The server decides any cancellation request.</Notice> : null}
       {booking.status === 'PENDING_PAYMENT' ? <Notice tone="warning">Payment is pending. This record is not a ticket. Complete the simulated checkout before the hold expires.</Notice> : null}
       <Notice tone="error">TEST OUTPUT ONLY · NOT VALID FOR TRAVEL OR ENTRY TO RAILWAY PREMISES</Notice>
       <Notice tone="warning">{booking.demoWarning || PROTOTYPE_NOTICE}</Notice>
@@ -486,8 +549,9 @@ export function TicketScreen() {
         <Money paise={booking.totalPaise} large />
       </Panel>
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {info ? <Notice tone="warning">{info}</Notice> : null}
       {booking.status === 'PENDING_PAYMENT' ? <AppButton title="Continue to test checkout" onPress={() => navigation.navigate('Checkout', { bookingId: booking.id })} /> : null}
-      {booking.cancellable ? <AppButton title="Cancel simulated booking" danger onPress={cancel} /> : null}
+      {booking.cancellable ? <AppButton title="Request simulated cancellation" danger onPress={cancel} /> : null}
       <AppButton title="My test tickets" onPress={() => navigation.navigate('MainTabs', { screen: 'Tickets' })} secondary />
       <AppButton title="Book another journey" onPress={() => navigation.navigate('MainTabs', { screen: 'Journey' })} secondary />
     </Page>
@@ -506,38 +570,85 @@ function BookingCard({ booking, onPress, onCancel }: { booking: Booking; onPress
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Muted>{formatDate(booking.journeyDate)} · {booking.passengers} passenger{booking.passengers === 1 ? '' : 's'}</Muted><Money paise={booking.totalPaise} /></View>
         <Notice tone="error">TEST ONLY — NOT VALID FOR TRAVEL</Notice>
       </Pressable>
-      {onCancel ? <AppButton title="Cancel test booking" danger compact onPress={onCancel} /> : null}
+      {onCancel ? <AppButton title="Request cancellation" danger compact onPress={onCancel} /> : null}
+    </Panel>
+  );
+}
+
+function OfflineBookingCard({ item, onOpen }: { item: OfflineMutation; onOpen: () => void }) {
+  const title = item.operation === 'BOOKING_PLATFORM'
+    ? `Platform · ${String(item.payload.station ?? '')} · ${Number(item.payload.persons ?? 0)} visitor(s)`
+    : `${String(item.payload.from ?? '')} → ${String(item.payload.to ?? '')} · ${String(item.payload.journeyDate ?? '')}`;
+  const status = item.state === 'SYNCED' ? 'Synced · payment pending' : item.state === 'REJECTED' ? 'Rejected by server' : 'Pending sync';
+  const message = item.state === 'SYNCED'
+    ? 'The server created a pending-payment booking. This is not a confirmed ticket; complete payment online.'
+    : item.state === 'REJECTED'
+      ? item.lastError ?? 'The server did not accept this booking draft.'
+      : 'This local draft is not a booking or travel ticket. The server must accept it before online payment is available.';
+  return (
+    <Panel>
+      <Text style={{ color: COLORS.brandDark, fontWeight: '900' }}>{status}</Text>
+      <Muted>{title}</Muted>
+      <Notice tone={item.state === 'REJECTED' ? 'error' : 'warning'}>{message}</Notice>
+      {item.state === 'SYNCED' && item.serverBookingId ? <AppButton title="Open pending-payment booking" compact onPress={onOpen} /> : null}
     </Panel>
   );
 }
 
 export function TicketsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
+  const { mutations, revision, submit } = useOfflineSync();
   const [scope, setScope] = useState<'active' | 'past'>('active');
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Booking[]>([]);
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const load = async () => {
     setBusy(true);
-    try { const response = await api<{ bookings: Booking[]; meta: PageMeta }>(`/bookings?scope=${scope}&page=${page}&pageSize=10`); setItems(response.bookings); setMeta(response.meta); setError(''); }
-    catch (reason) { setError(messageOf(reason)); }
+    const path = `/bookings?scope=${scope}&page=${page}&pageSize=10`;
+    try {
+      const response = await api<{ bookings: Booking[]; meta: PageMeta }>(path);
+      setItems(response.bookings); setMeta(response.meta); setError('');
+      if (user) {
+        await writeCachedBookingResponse(user.id, path, response).catch(() => undefined);
+        await Promise.all(response.bookings.map((booking) => writeCachedBookingResponse(user.id, `/bookings/${booking.id}`, { booking }).catch(() => undefined)));
+      }
+    } catch (reason) {
+      const cached = user ? await readCachedBookingResponse<{ bookings: Booking[]; meta: PageMeta }>(user.id, path).catch(() => null) : null;
+      if (cached) { setItems(cached.bookings); setMeta(cached.meta); setError(''); }
+      else setError(messageOf(reason));
+    }
     finally { setBusy(false); }
   };
-  useFocusEffect(React.useCallback(() => { void load(); }, [scope, page]));
-  const cancel = (booking: Booking) => Alert.alert('Cancel test booking?', 'Only simulated records and non-monetary test credits are affected.', [
+  useFocusEffect(React.useCallback(() => { void load(); }, [scope, page, revision]));
+  const cancel = (booking: Booking) => Alert.alert('Request cancellation?', 'The server decides whether the ticket is still cancellable. It will remain active until the server accepts your request.', [
     { text: 'Keep', style: 'cancel' },
-    { text: 'Cancel booking', style: 'destructive', onPress: () => { void api(`/bookings/${booking.id}/cancel`, { method: 'POST' }).then(async () => { await refresh(); await load(); }).catch((reason) => setError(messageOf(reason))); } },
+    { text: 'Request cancellation', style: 'destructive', onPress: () => {
+      void submit<{ booking: Booking; refundPaise: number }>('BOOKING_CANCEL', { bookingId: booking.id })
+        .then(async (result) => {
+          if (result.state === 'PENDING') {
+            setInfo('Cancellation request is Pending sync. The ticket remains active and no refund is complete.');
+            return;
+          }
+          await refresh();
+          await load();
+        })
+        .catch((reason) => setError(messageOf(reason)));
+    } },
   ]);
+  const localBookings = user ? mutations.filter((item) => item.userId === user.id && (item.operation === 'BOOKING_UNRESERVED' || item.operation === 'BOOKING_PLATFORM')) : [];
   return <Page refreshing={busy}>
     <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>My test tickets</Text>
     <Notice tone="warning">Every booking shown here is simulated and not valid for travel.</Notice>
+    {localBookings.map((item) => <OfflineBookingCard key={item.id} item={item} onOpen={() => item.serverBookingId && navigation.navigate('Checkout', { bookingId: item.serverBookingId })} />)}
     <View style={{ flexDirection: 'row', gap: 8 }}>
       {(['active', 'past'] as const).map((value) => <Pressable key={value} onPress={() => { setScope(value); setPage(1); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 12, backgroundColor: scope === value ? COLORS.brand : 'white' }}><Text style={{ color: scope === value ? 'white' : COLORS.ink, fontWeight: '800' }}>{value === 'active' ? 'Active' : 'Past & cancelled'}</Text></Pressable>)}
     </View>
     {error ? <Notice tone="error">{error}</Notice> : null}
+    {info ? <Notice tone="warning">{info}</Notice> : null}
     {items.map((booking) => <BookingCard key={booking.id} booking={booking} onPress={() => navigation.navigate('Ticket', { bookingId: booking.id })} onCancel={booking.cancellable ? () => cancel(booking) : undefined} />)}
     {!busy && !items.length ? <Panel><Muted>{scope === 'active' ? 'No active test bookings.' : 'No past test bookings.'}</Muted></Panel> : null}
     {meta && meta.totalPages > 1 ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><AppButton title="Previous" compact secondary disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))} /><Muted>Page {meta.page} of {meta.totalPages}</Muted><AppButton title="Next" compact secondary disabled={page >= meta.totalPages} onPress={() => setPage((value) => Math.min(meta.totalPages, value + 1))} /></View> : null}

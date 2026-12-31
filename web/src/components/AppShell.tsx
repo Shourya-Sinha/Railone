@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import {
-  Bell, ChevronRight, CircleHelp, Clock3, Home, LayoutDashboard, LogOut, Menu, Search, Ticket, TrainFront, UserRound,
-  Wallet, X,
+  Bell, CheckCircle2, ChevronRight, CircleHelp, Clock3, CloudOff, CloudUpload, Home, LayoutDashboard, LogOut, Menu, RefreshCw,
+  Search, Ticket, TrainFront, UserRound, Wallet, X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
+import type { OfflineMutation } from '@/lib/offlineQueue';
 import { Logo } from './Logo';
 
 const MOBILE_NAV = [
@@ -37,6 +39,80 @@ const MENU_LINKS = [
   { to: '/notifications', label: 'Notifications', icon: Bell, hint: 'Updates and alerts' },
   { to: '/help', label: 'Help & support', icon: CircleHelp, hint: 'FAQs and demo guide' },
 ];
+
+function mutationSummary(item: OfflineMutation) {
+  if (item.operation === 'BOOKING_UNRESERVED') return `${String(item.payload.from ?? '?')} → ${String(item.payload.to ?? '?')} · ${String(item.payload.journeyDate ?? '')}`;
+  if (item.operation === 'BOOKING_PLATFORM') return `Platform · ${String(item.payload.station ?? '?')} · ${String(item.payload.persons ?? '?')} person(s)`;
+  if (item.operation === 'BOOKING_CANCEL') return 'Cancellation request';
+  return 'Profile or preferences change';
+}
+
+function mutationStatus(item: OfflineMutation) {
+  if (item.operation === 'BOOKING_UNRESERVED' || item.operation === 'BOOKING_PLATFORM') {
+    if (item.state === 'SYNCED') return 'Synced · payment pending. This is not a confirmed ticket.';
+    if (item.state === 'REJECTED') return 'Server rejected this draft; no booking was created.';
+    return 'Pending sync draft · not a booking or a ticket yet.';
+  }
+  if (item.operation === 'BOOKING_CANCEL') {
+    if (item.state === 'SYNCED') return 'Cancellation accepted by the server.';
+    if (item.state === 'REJECTED') return 'Cancellation was not accepted; cancellation and refund are not confirmed.';
+    return 'Cancellation request pending sync. Ticket and refund are not marked complete.';
+  }
+  if (item.state === 'SYNCED') return 'Profile change synced.';
+  if (item.state === 'REJECTED') return 'Profile change was not accepted by the server.';
+  return 'Profile change pending sync.';
+}
+
+function OfflineQueueStatus() {
+  const { user, onlineAuthenticated } = useAuth();
+  const { online, syncing, mutations, syncNow, dismiss } = useOfflineSync();
+  if (!user) return null;
+  const current = mutations.filter((item) => item.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const pending = current.filter((item) => item.state === 'PENDING' || item.state === 'SYNCING');
+  const completed = current.filter((item) => item.state === 'SYNCED' || item.state === 'REJECTED').slice(0, 4);
+  if (online && pending.length === 0 && completed.length === 0) return null;
+
+  return (
+    <section aria-label="Offline sync status" className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="flex items-start gap-2.5">
+        {!online ? <CloudOff className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden /> : <CloudUpload className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-slate-800">{!online ? 'Offline · changes stay on this device' : pending.length ? 'Changes waiting to sync' : 'Sync results'}</p>
+          {!online && <p className="mt-0.5 text-xs text-slate-500">Bookings are drafts until the server accepts them. Payments and wallet changes remain online-only.</p>}
+          {online && pending.length > 0 && !onlineAuthenticated && <p className="mt-0.5 text-xs text-amber-800">Reconnect your signed-in session to sync; queued items are preserved.</p>}
+        </div>
+        {online && pending.length > 0 && onlineAuthenticated && (
+          <button type="button" onClick={() => void syncNow()} disabled={syncing} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-brand-50 px-2 text-xs font-bold text-brand-800 disabled:opacity-60">
+            <RefreshCw className={clsx('size-3.5', syncing && 'animate-spin')} /> {syncing ? 'Syncing' : 'Sync now'}
+          </button>
+        )}
+      </div>
+      {(pending.length > 0 || completed.length > 0) && <ul className="mt-2 space-y-1.5">
+        {pending.slice(0, 4).map((item) => (
+          <li key={item.id} className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            <span className="block font-bold">{mutationSummary(item)}</span>
+            <span>{mutationStatus(item)}</span>
+            {item.lastError && <span className="mt-0.5 block text-amber-800">{item.lastError}</span>}
+          </li>
+        ))}
+        {completed.map((item) => (
+          <li key={item.id} className={clsx('flex items-start gap-2 rounded-xl px-3 py-2 text-xs', item.state === 'SYNCED' ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900')}>
+            <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">{mutationSummary(item)}</span>
+              <span>{mutationStatus(item)}</span>
+              {item.state === 'REJECTED' && item.lastError && <span className="mt-0.5 block">{item.lastError}</span>}
+              {item.operation.startsWith('BOOKING_') && item.operation !== 'BOOKING_CANCEL' && item.state === 'SYNCED' && item.serverBookingId && (
+                <Link to={`/tickets/${item.serverBookingId}`} className="mt-1 inline-block font-bold underline">View pending-payment booking</Link>
+              )}
+            </span>
+            <button type="button" onClick={() => void dismiss(item.id)} aria-label="Dismiss sync result" className="rounded p-1 text-current/70 hover:bg-black/5"><X className="size-3.5" /></button>
+          </li>
+        ))}
+      </ul>}
+    </section>
+  );
+}
 
 export function AppShell() {
   const { user, unread, logout } = useAuth();
@@ -81,6 +157,7 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <main key={loc.pathname} className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-0 animate-fade-up md:px-8 md:pb-12 md:pt-8 lg:max-w-4xl">
+          <OfflineQueueStatus />
           <Outlet />
         </main>
       </div>

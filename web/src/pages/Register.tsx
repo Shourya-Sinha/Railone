@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { safeNext } from '@/lib/safeNext';
 import { Check, Circle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -14,6 +15,7 @@ export function RegisterPage() {
   const { register } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
+  const [params] = useSearchParams();
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [agree, setAgree] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -38,7 +40,7 @@ export function RegisterPage() {
     try {
       await register({ name: f.name.trim(), email: f.email.trim(), phone: f.phone || undefined, password: f.password });
       toast('Account created — ₹500 demo credits added');
-      nav('/', { replace: true });
+      nav(safeNext(params.get('next')) ?? '/', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) { setErrors(err.fieldErrors); setFormError(err.message); }
       else setFormError('Unable to register right now');

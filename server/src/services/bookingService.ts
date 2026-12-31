@@ -14,6 +14,7 @@ import { buildQrPayload, DEMO_WARNING } from '../domain/qr.js';
 import { generateTrains } from '../domain/trains.js';
 import { getStation } from './stationCache.js';
 import { audit, notify } from './audit.js';
+import { findIdempotentResponse, runIdempotently } from './idempotency.js';
 
 export const PAYMENT_HOLD_MINUTES = 15;
 
@@ -120,7 +121,10 @@ export async function createUnreservedBooking(
   userId: string,
   input: { from: string; to: string; journeyDate: string; trainType: TrainType; trainNumber?: string; adults: number; children: number },
   ip?: string,
+  mutationKey?: string,
 ) {
+  const replayed = await findIdempotentResponse<BookingDTO>(userId, mutationKey, 'BOOKING_UNRESERVED', input);
+  if (replayed) return replayed;
   const { source, destination, distanceKm, quote } = await quoteUnreserved(input);
 
   let trainName: string | null = null;
@@ -131,33 +135,37 @@ export async function createUnreservedBooking(
     trainName = train.name;
   }
 
-  const booking = await prisma.booking.create({
-    data: {
-      bookingRef: await uniqueRef('UNRESERVED'),
-      userId,
-      type: 'UNRESERVED',
-      sourceId: source.id,
-      destinationId: destination.id,
-      journeyDate: toDbDate(input.journeyDate),
-      trainType: input.trainType,
-      trainNumber: input.trainNumber ?? null,
-      trainName,
-      classCode: 'II',
-      adults: input.adults,
-      children: input.children,
-      distanceKm,
-      fareBreakdown: quote as unknown as Prisma.InputJsonValue,
-      totalFarePaise: quote.totalPaise,
-      fareTableVersion: quote.fareTableVersion,
-      holdExpiresAt: new Date(Date.now() + PAYMENT_HOLD_MINUTES * 60_000),
-    },
-    include: withStations,
+  return runIdempotently(userId, mutationKey, 'BOOKING_UNRESERVED', input, async (tx) => {
+    const booking = await tx.booking.create({
+      data: {
+        bookingRef: await uniqueRef('UNRESERVED'),
+        userId,
+        type: 'UNRESERVED',
+        sourceId: source.id,
+        destinationId: destination.id,
+        journeyDate: toDbDate(input.journeyDate),
+        trainType: input.trainType,
+        trainNumber: input.trainNumber ?? null,
+        trainName,
+        classCode: 'II',
+        adults: input.adults,
+        children: input.children,
+        distanceKm,
+        fareBreakdown: quote as unknown as Prisma.InputJsonValue,
+        totalFarePaise: quote.totalPaise,
+        fareTableVersion: quote.fareTableVersion,
+        holdExpiresAt: new Date(Date.now() + PAYMENT_HOLD_MINUTES * 60_000),
+      },
+      include: withStations,
+    });
+    await audit('BOOKING_CREATED', 'Booking', { db: tx, entityId: booking.id, actorId: userId, ip, meta: { ref: booking.bookingRef, type: 'UNRESERVED', totalPaise: quote.totalPaise } });
+    return bookingDTO(booking);
   });
-  await audit('BOOKING_CREATED', 'Booking', { entityId: booking.id, actorId: userId, ip, meta: { ref: booking.bookingRef, type: 'UNRESERVED', totalPaise: quote.totalPaise } });
-  return bookingDTO(booking);
 }
 
-export async function createPlatformBooking(userId: string, input: { station: string; persons: number }, ip?: string) {
+export async function createPlatformBooking(userId: string, input: { station: string; persons: number }, ip?: string, mutationKey?: string) {
+  const replayed = await findIdempotentResponse<BookingDTO>(userId, mutationKey, 'BOOKING_PLATFORM', input);
+  if (replayed) return replayed;
   const station = await getStation(input.station);
   if (!station) throw invalidJourney(`Unknown station "${input.station}"`, { fields: [{ field: 'station', message: 'Select a valid station' }] });
   if (!station.isActive) throw invalidJourney(`${station.name} is not available for booking`);
@@ -167,25 +175,27 @@ export async function createPlatformBooking(userId: string, input: { station: st
   } catch (e) {
     throw invalidJourney((e as Error).message, { fields: [{ field: 'persons', message: (e as Error).message }] });
   }
-  const booking = await prisma.booking.create({
-    data: {
-      bookingRef: await uniqueRef('PLATFORM'),
-      userId,
-      type: 'PLATFORM',
-      sourceId: station.id,
-      journeyDate: toDbDate(istDateString()),
-      classCode: 'PF',
-      adults: input.persons,
-      children: 0,
-      fareBreakdown: quote as unknown as Prisma.InputJsonValue,
-      totalFarePaise: quote.totalPaise,
-      fareTableVersion: quote.fareTableVersion,
-      holdExpiresAt: new Date(Date.now() + PAYMENT_HOLD_MINUTES * 60_000),
-    },
-    include: withStations,
+  return runIdempotently(userId, mutationKey, 'BOOKING_PLATFORM', input, async (tx) => {
+    const booking = await tx.booking.create({
+      data: {
+        bookingRef: await uniqueRef('PLATFORM'),
+        userId,
+        type: 'PLATFORM',
+        sourceId: station.id,
+        journeyDate: toDbDate(istDateString()),
+        classCode: 'PF',
+        adults: input.persons,
+        children: 0,
+        fareBreakdown: quote as unknown as Prisma.InputJsonValue,
+        totalFarePaise: quote.totalPaise,
+        fareTableVersion: quote.fareTableVersion,
+        holdExpiresAt: new Date(Date.now() + PAYMENT_HOLD_MINUTES * 60_000),
+      },
+      include: withStations,
+    });
+    await audit('BOOKING_CREATED', 'Booking', { db: tx, entityId: booking.id, actorId: userId, ip, meta: { ref: booking.bookingRef, type: 'PLATFORM', totalPaise: quote.totalPaise } });
+    return bookingDTO(booking);
   });
-  await audit('BOOKING_CREATED', 'Booking', { entityId: booking.id, actorId: userId, ip, meta: { ref: booking.bookingRef, type: 'PLATFORM', totalPaise: quote.totalPaise } });
-  return bookingDTO(booking);
 }
 
 export async function getUserBooking(userId: string, id: string) {
@@ -265,17 +275,23 @@ export async function payForBooking(userId: string, bookingId: string, payment: 
   return { booking: bookingDTO(updated), txnRef: successfulTransaction.txnRef, payment: bookingPaymentDTO(successfulTransaction) };
 }
 
-export async function cancelBooking(userId: string, bookingId: string, ip?: string) {
-  const booking = await getUserBooking(userId, bookingId);
-  const dto = bookingDTO(booking);
-  if (booking.type === 'PLATFORM') throw new AppError(409, 'BOOKING_NOT_CANCELLABLE', 'Platform tickets cannot be cancelled');
-  if (!dto.cancellable) throw new AppError(409, 'BOOKING_NOT_CANCELLABLE', 'Only active, unused demo journey tickets can be cancelled');
+export async function cancelBooking(userId: string, bookingId: string, ip?: string, mutationKey?: string) {
+  const replayed = await findIdempotentResponse<{ booking: BookingDTO; refundPaise: number; clerkagePaise: number }>(
+    userId, mutationKey, 'BOOKING_CANCEL', { bookingId },
+  );
+  if (replayed) return replayed;
+  await expireStaleBookings(userId);
+  return runIdempotently(userId, mutationKey, 'BOOKING_CANCEL', { bookingId }, async (tx) => {
+    const booking = await tx.booking.findFirst({ where: { id: bookingId, userId }, include: withStations });
+    if (!booking) throw notFound('Booking');
+    const dto = bookingDTO(booking);
+    if (booking.type === 'PLATFORM') throw new AppError(409, 'BOOKING_NOT_CANCELLABLE', 'Platform tickets cannot be cancelled');
+    if (!dto.cancellable) throw new AppError(409, 'BOOKING_NOT_CANCELLABLE', 'Only active, unused demo journey tickets can be cancelled');
 
-  const { refundPaise, clerkagePaise } = calculateRefund(booking.totalFarePaise, booking.adults + booking.children);
-  const now = new Date();
-  await prisma.$transaction(async (tx) => {
+    const { refundPaise, clerkagePaise } = calculateRefund(booking.totalFarePaise, booking.adults + booking.children);
+    const now = new Date();
     const upd = await tx.booking.updateMany({
-      where: { id: booking.id, status: 'CONFIRMED' },
+      where: { id: booking.id, userId, status: 'CONFIRMED' },
       data: { status: 'CANCELLED', cancelledAt: now, refundPaise },
     });
     if (upd.count === 0) throw new AppError(409, 'BOOKING_NOT_CANCELLABLE', 'Booking was already cancelled');
@@ -293,9 +309,10 @@ export async function cancelBooking(userId: string, bookingId: string, ip?: stri
       link: `/tickets/${booking.id}`,
     });
     await audit('BOOKING_CANCELLED', 'Booking', { db: tx, entityId: booking.id, actorId: userId, ip, meta: { refundPaise, clerkagePaise, txnId: txn.id } });
+
+    const updated = await tx.booking.findUniqueOrThrow({ where: { id: booking.id }, include: withStations });
+    return { booking: bookingDTO(updated), refundPaise, clerkagePaise };
   });
-  const updated = await prisma.booking.findUniqueOrThrow({ where: { id: booking.id }, include: withStations });
-  return { booking: bookingDTO(updated), refundPaise, clerkagePaise };
 }
 
 export async function topUpWallet(userId: string, amountRupees: number, payment: PaymentInput, ip?: string) {

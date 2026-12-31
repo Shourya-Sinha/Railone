@@ -9,7 +9,7 @@ export const stationsRouter = Router();
 
 const SearchQuery = z.object({
   q: z.string().trim().max(60).optional().default(''),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
+  limit: z.coerce.number().int().min(1).max(500).default(10),
 });
 
 /** GET /api/stations?q=pat — autocomplete by name, city or code. */

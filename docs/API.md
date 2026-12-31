@@ -18,6 +18,9 @@ The server stores only an HMAC of the session token. Sessions expire after `SESS
 Every non-GET request must send the header **`X-RW1-Client: web`** (any non-empty value works).
 A cross-site form can't set custom headers, and CORS limits which origins may read responses.
 
+### Idempotency for offline-capable changes
+`POST /bookings/unreserved`, `POST /bookings/platform`, `PATCH /me`, and `POST /bookings/:id/cancel` accept an optional UUID `Idempotency-Key`. Clients persist and reuse the same key for every retry of one queued mutation. The server stores the successful response with the domain change in one transaction, scoped to the authenticated user; the same key and request replay that response, while reuse with a different operation/body returns `409 CONFLICT`. Payment and wallet endpoints are intentionally not queueable and remain online-only.
+
 ### Errors
 All errors share one shape:
 
@@ -75,7 +78,7 @@ The dataset comes from `server/data/stations.sample.json` and is seeded into the
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/stations?q=pat&limit=10` | Autocomplete by code (exact code, then prefix), name or city. Returns `{ results: Station[] }`. |
+| GET | `/stations?q=pat&limit=10` | Autocomplete by code (exact code, then prefix), name or city (up to 50 matches). `limit` defaults to 10; catalog requests without `q` may return up to 500 sample stations so clients can cache the full dataset for offline search. Returns `{ results: Station[] }`. |
 | GET | `/stations/popular` | `{ results }` |
 | GET | `/stations/:code` | `{ station }`, or `404` for unknown codes |
 
@@ -117,7 +120,7 @@ Current prototype behavior (not official rules):
 | GET | `/bookings?scope=all\|active\|past&status=&type=&page=&pageSize=` | – | `{ bookings, meta }` |
 | GET | `/bookings/:id` | – | `{ booking, payment }`; `payment` is `null` until a successful booking payment is persisted. |
 | POST | `/bookings/:id/pay` | A payment object (see below) | `{ booking, txnRef, payment }` with the successful persisted transaction reference and sanitized metadata. A declined payment returns `402`. |
-| POST | `/bookings/:id/cancel` | – | `{ booking, refundPaise }` |
+| POST | `/bookings/:id/cancel` | – | `{ booking, refundPaise, clerkagePaise }` |
 | GET | `/bookings/:id/receipt.pdf` | – | A PDF receipt watermarked **DEMO ONLY — NOT VALID FOR TRAVEL** |
 
 `booking` includes `{ id, bookingRef ("DEMO-UTS-XXXXXXXX" / "DEMO-PF-XXXXXXXX"), type, status, source, destination, journeyDate, trainType, trainNumber, adults, children, passengers, distanceKm, fare, totalPaise, paymentMethod, qrPayload, holdExpiresAt, validFrom, validUntil, validityRule, paidAt, cancelledAt, refundPaise, createdAt, cancellable, demoWarning }`. `validityRule` is derived from the server's current demo rules; the actual `validFrom` and `validUntil` timestamps are returned separately.

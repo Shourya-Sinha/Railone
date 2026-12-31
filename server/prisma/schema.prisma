@@ -69,6 +69,7 @@ model User {
   transactions    Transaction[]
   notifications   Notification[]
   supportRequests SupportRequest[]
+  clientMutations ClientMutation[]
 
   @@index([createdAt])
 }
@@ -192,6 +193,21 @@ model SupportRequest {
   message   String
   status    String   @default("OPEN")
   createdAt DateTime @default(now())
+}
+
+/// Durable receipts for retried offline-capable client mutations.
+model ClientMutation {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key         String   @db.VarChar(64)
+  operation   String   @db.VarChar(40)
+  requestHash String   @db.VarChar(64)
+  response    Json?
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([createdAt])
 }
 
 model AuditLog {

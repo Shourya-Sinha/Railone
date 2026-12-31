@@ -7,6 +7,7 @@ import './index.css';
 import { App } from './App';
 import { ApiError } from './lib/api';
 import { AuthProvider, ME_KEY } from './hooks/useAuth';
+import { OfflineSyncProvider } from './hooks/useOfflineSync';
 import { ToastProvider } from './hooks/useToast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { reportClientError } from './lib/errorReporter';
@@ -37,7 +38,9 @@ createRoot(document.getElementById('root')!).render(
         <BrowserRouter>
           <ToastProvider>
             <AuthProvider>
-              <App />
+              <OfflineSyncProvider>
+                <App />
+              </OfflineSyncProvider>
             </AuthProvider>
           </ToastProvider>
         </BrowserRouter>

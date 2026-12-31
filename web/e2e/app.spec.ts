@@ -2,8 +2,21 @@ import { test, expect } from '@playwright/test';
 import { ADMIN_STATE, DEMO, DEMO_STATE } from './fixtures';
 
 test.describe('guest', () => {
-  test('protected pages redirect to login; bad credentials show an error', async ({ page }) => {
+  test('unauthenticated startup shows the welcome screen and a read-only guest preview', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/welcome\?next=%2F$/);
+    await expect(page.getByRole('heading', { name: /new user registration/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /create a demo account/i })).toBeVisible();
+    await page.getByRole('link', { name: /explore as guest/i }).click();
+    await expect(page).toHaveURL(/\/guest$/);
+    await expect(page.getByRole('heading', { name: /explore the prototype/i })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /browse sample stations/i })).toBeVisible();
+  });
+
+  test('protected pages redirect to welcome; bad credentials show an error', async ({ page }) => {
     await page.goto('/wallet');
+    await expect(page).toHaveURL(/\/welcome\?next=%2Fwallet/);
+    await page.getByRole('link', { name: /registered user.*sign in/i }).click();
     await expect(page).toHaveURL(/\/login\?next=%2Fwallet/);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByText(/enter (your|a valid) email/i).first()).toBeVisible();
@@ -25,9 +38,9 @@ test.describe('session lifecycle', () => {
     await expect(page).toHaveURL(/\/profile$/);
     await expect(page.getByText(loginWarning)).toBeHidden();
     await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).last().click();
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(/\/welcome\?next=%2Fprofile/);
     await page.goto('/tickets');
-    await expect(page).toHaveURL(/\/login\?next=%2Ftickets/);
+    await expect(page).toHaveURL(/\/welcome\?next=%2Ftickets/);
   });
 });
 

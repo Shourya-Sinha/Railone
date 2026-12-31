@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { ArrowDownUp, ArrowRight, Check, Info, TrainFront, Users } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, isTemporaryApiFailure } from '@/lib/api';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { addDays, istToday } from '@/lib/date';
 import { fmtDay, inr, TRAIN_TYPE_LABEL } from '@/lib/format';
 import { addRecentJourney } from '@/lib/recent';
@@ -87,6 +88,7 @@ function TrainTypePicker({ value, onChange }: { value: TrainType; onChange: (typ
 export default function UnreservedPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
+  const { online, onlineAuthenticated, submit } = useOfflineSync();
   const today = istToday();
   const [step, setStep] = useState<Step>('journey');
   const [from, setFrom] = useState<Station | null>(null);
@@ -128,10 +130,11 @@ export default function UnreservedPage() {
     queryFn: () => api<{ quote: FareQuote }>('/fares/quote', { body: { type: 'UNRESERVED', from: from!.code, to: to!.code, journeyDate: date, trainType, adults, children } }),
     placeholderData: (previous) => previous,
   });
+  const quoteUnavailable = !quote.data && (!online || (quote.isError && isTemporaryApiFailure(quote.error)));
 
   const create = useMutation({
-    mutationFn: () => api<{ booking: Booking }>('/bookings/unreserved', { body: { from: from!.code, to: to!.code, journeyDate: date, trainType, adults, children } }),
-    onSuccess: (r) => nav(`/checkout/${r.booking.id}`),
+    mutationFn: () => submit<{ booking: Booking }>('BOOKING_UNRESERVED', { from: from!.code, to: to!.code, journeyDate: date, trainType, adults, children }),
+    onSuccess: (result) => { if (result.state === 'SYNCED') nav(`/checkout/${result.data.booking.id}`); },
   });
 
   const goPassengers = () => {
@@ -217,17 +220,20 @@ export default function UnreservedPage() {
             {paxError ? <p className="text-sm text-slate-500">Fix passenger details to see the fare.</p> : quote.isPending ? (
               <div className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" /><Skeleton className="h-7 w-1/2" /></div>
             ) : quote.isError ? <Alert tone="error">{(quote.error as Error).message}</Alert> : (
-              <div className={clsx(quote.isFetching && 'opacity-60 transition')}><FareBreakdown quote={quote.data.quote} /></div>
+              <>
+                <div className={clsx(quote.isFetching && 'opacity-60 transition')}><FareBreakdown quote={quote.data.quote} /></div>
+                {(!online || !onlineAuthenticated) && <Alert tone="warning">This cached estimate is not an approved fare for a pending draft. The server will validate the route and calculate the fare after sync; payment stays unavailable until acceptance.</Alert>}
+              </>
             )}
           </Card>
           {hasBkgShortRouteReference(from, to) && <BkgRouteReference />}
           <div className="sticky bottom-20 z-10 md:static">
-            <Button size="lg" variant="primary" block disabled={!!paxError || !quote.data} onClick={() => setStep('review')} className="shadow-raised md:shadow-none">Review booking</Button>
+            <Button size="lg" variant="primary" block disabled={!!paxError || (!quote.data && !quoteUnavailable)} onClick={() => setStep('review')} className="shadow-raised md:shadow-none">{quote.data ? 'Review booking' : 'Continue offline without fare'}</Button>
           </div>
         </div>
       )}
 
-      {step === 'review' && from && to && quote.data && (
+      {step === 'review' && from && to && (quote.data || quoteUnavailable) && (
         <div className="space-y-4">
           <Card className="overflow-hidden">
             <div className="bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-900 md:px-5">Confirm your demo journey</div>
@@ -235,14 +241,14 @@ export default function UnreservedPage() {
               <div className="col-span-2">
                 <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Route</dt>
                 <dd className="mt-0.5 text-lg font-extrabold">{from.code} <ArrowRight className="inline size-4 text-slate-400" /> {to.code}</dd>
-                <dd className="text-xs text-slate-500">{from.name} → {to.name} · ~{quote.data.quote.distanceKm} km estimate, not rail mileage</dd>
+                <dd className="text-xs text-slate-500">{from.name} → {to.name}{quote.data ? ` · ~${quote.data.quote.distanceKm} km estimate, not rail mileage` : ' · final fare will be calculated by the server after sync'}</dd>
               </div>
               <div><dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ticket type</dt><dd className="mt-0.5 font-semibold">Unreserved · II</dd></div>
               <div><dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Journey date</dt><dd className="mt-0.5 font-semibold">{fmtDay(date)}</dd></div>
               <div><dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Train type</dt><dd className="mt-0.5 font-semibold">{TRAIN_TYPE_LABEL[trainType]}</dd><dd className="text-[11px] text-slate-500">No individual train selected</dd></div>
               <div><dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Passengers</dt><dd className="mt-0.5 font-semibold">{adults} Adult{adults !== 1 && 's'}{children > 0 && `, ${children} Child${children > 1 ? 'ren' : ''}`}</dd></div>
             </dl>
-            <div className="border-t border-slate-100 p-4 md:p-5"><FareBreakdown quote={quote.data.quote} /></div>
+            {quote.data ? <div className="border-t border-slate-100 p-4 md:p-5"><FareBreakdown quote={quote.data.quote} />{(!online || !onlineAuthenticated) && <Alert tone="warning">This cached estimate is not an approved fare for a pending draft. The server will calculate the fare after sync, before payment.</Alert>}</div> : <div className="border-t border-slate-100 p-4 md:p-5"><Alert tone="warning">No fare quote is available. The server must accept this Pending sync draft and calculate the amount before online payment. This draft is not a ticket.</Alert></div>}
           </Card>
           <Card className="p-4">
             <p className="font-bold text-slate-800">Demo acknowledgement</p>
@@ -250,15 +256,16 @@ export default function UnreservedPage() {
             <div className="mt-3"><Checkbox checked={agree} onChange={(v) => { setAgree(v); setAgreeErr(''); }} error={agreeErr}>I understand this prototype creates a simulated journey booking.</Checkbox></div>
           </Card>
           {create.isError && <Alert tone="error" title="Couldn't create booking">{(create.error as ApiError).message}</Alert>}
+          {create.data?.state === 'PENDING' && <Alert tone="warning" title="Pending sync draft saved">This is not a ticket or confirmed booking. The server must accept it before payment is available online.</Alert>}
           <div className="sticky bottom-20 z-10 md:static">
             <Button size="lg" variant="primary" block loading={create.isPending} onClick={confirm} className="shadow-raised md:shadow-none">
-              Confirm & proceed to pay {inr(quote.data.quote.totalPaise)}
+              {!online || !onlineAuthenticated ? 'Save Pending sync draft' : quote.data ? `Confirm & continue to payment ${inr(quote.data.quote.totalPaise)}` : 'Save Pending sync draft'}
             </Button>
           </div>
         </div>
       )}
 
-      {step === 'review' && (!from || !to || !quote.data) && (
+      {step === 'review' && (!from || !to || (!quote.data && !quoteUnavailable)) && (
         <Card className="p-4"><p className="text-sm font-semibold text-slate-700">Journey details are missing. Return to the journey step to choose a route.</p><Button className="mt-3" onClick={() => setStep('journey')}>Edit journey</Button></Card>
       )}
     </div>

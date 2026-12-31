@@ -20,6 +20,7 @@ export class ApiError extends Error {
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
+  idempotencyKey?: string;
 };
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -32,6 +33,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
         Accept: 'application/json',
         'Content-Type': 'application/json',
         'X-RW1-Client': 'mobile',
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
@@ -54,4 +56,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
+}
+
+export function isTemporaryApiFailure(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status === 408 || error.status === 425 || error.status === 429 || error.status >= 500);
 }

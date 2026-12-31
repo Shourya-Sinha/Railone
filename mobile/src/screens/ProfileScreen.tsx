@@ -4,12 +4,14 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { api, messageOf } from '../api';
 import { useAuth } from '../AuthContext';
-import type { RootStackParamList, TrainType } from '../types';
+import { useOfflineSync } from '../OfflineSyncContext';
+import type { RootStackParamList, TrainType, User } from '../types';
 import { AppButton, COLORS, Field, formatDate, Money, Muted, Notice, Page, Panel, SectionTitle, styles } from '../ui';
 
 export function ProfileScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user, refresh, logout } = useAuth();
+  const { user, refresh, logout, updateUser } = useAuth();
+  const { submit } = useOfflineSync();
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -26,8 +28,12 @@ export function ProfileScreen() {
     if (phone.trim() && !/^[6-9]\d{9}$/.test(phone.trim())) { setError('Enter a valid 10-digit Indian mobile number or leave it blank.'); return; }
     setBusy(true); setError(''); setMessage('');
     try {
-      await api('/me', { method: 'PATCH', body: { name: name.trim(), phone: phone.trim() || null } });
-      await refresh(); setMessage('Profile details saved.');
+      const nextName = name.trim();
+      const nextPhone = phone.trim() || null;
+      const result = await submit<{ user: User }>('PROFILE_PATCH', { name: nextName, phone: nextPhone });
+      if (result.state === 'PENDING' && user) updateUser({ ...user, name: nextName, phone: nextPhone });
+      else await refresh();
+      setMessage(result.state === 'PENDING' ? 'Profile saved on this device · Pending sync. The server remains authoritative.' : 'Profile details saved.');
     } catch (reason) { setError(messageOf(reason)); }
     finally { setBusy(false); }
   };
@@ -35,8 +41,10 @@ export function ProfileScreen() {
   const savePreference = async (key: string, value: unknown) => {
     setBusy(true); setError(''); setMessage('');
     try {
-      await api('/me', { method: 'PATCH', body: { preferences: { [key]: value } } });
-      await refresh(); setMessage('Setting updated.');
+      const result = await submit<{ user: User }>('PROFILE_PATCH', { preferences: { [key]: value } });
+      if (result.state === 'PENDING' && user) updateUser({ ...user, preferences: { ...user.preferences, [key]: value } });
+      else await refresh();
+      setMessage(result.state === 'PENDING' ? 'Setting saved on this device · Pending sync.' : 'Setting updated.');
     } catch (reason) { setError(messageOf(reason)); }
     finally { setBusy(false); }
   };
@@ -101,7 +109,7 @@ export function ProfileScreen() {
 
     <Notice tone="warning">RailwayOne Pro is an independent prototype, not affiliated with Indian Railways, CRIS, IRCTC or RailOne. All schedules, fares, wallet credits, tickets and payment flows are simulated.</Notice>
     {error ? <Notice tone="error">{error}</Notice> : null}
-    {message ? <Notice tone="success">{message}</Notice> : null}
+    {message ? <Notice tone={message.includes('Pending sync') ? 'warning' : 'success'}>{message}</Notice> : null}
     <AppButton title="Sign out" danger onPress={() => { void logout(); }} />
   </Page>;
 }
