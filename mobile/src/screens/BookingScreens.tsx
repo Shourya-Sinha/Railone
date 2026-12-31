@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowDownUp, Info, TrainFront, X } from 'lucide-react-native';
+import { ArrowDownUp, ArrowUpRight, Clock, Info, Mic, Search, TrainFront, X } from 'lucide-react-native';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -20,6 +21,7 @@ export const PROTOTYPE_NOTICE = 'Prototype only: this is a simulated booking pre
 const BKG_DESTINATIONS = new Set(['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP']);
 const TRAIN_LABEL: Record<TrainType, string> = { ORDINARY: 'Ordinary', EXPRESS: 'Mail / Express', SUPERFAST: 'Superfast' };
 const RECENT_JOURNEYS_KEY = 'rw1.recentJourneys';
+const RECENT_STATIONS_KEY = 'rw1.recentStations';
 type RecentJourney = { from: Station; to: Station };
 
 function isStationSummary(value: unknown): value is Station {
@@ -34,6 +36,26 @@ function isRecentJourney(value: unknown): value is RecentJourney {
   return isStationSummary(journey.from) && isStationSummary(journey.to);
 }
 
+async function readRecentStations(): Promise<Station[]> {
+  try {
+    const parsed: unknown = JSON.parse((await AsyncStorage.getItem(RECENT_STATIONS_KEY)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter(isStationSummary).slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function stationSummary(station: Station): Station {
+  return { code: station.code, name: station.name, city: station.city, ...(station.state ? { state: station.state } : {}) };
+}
+
+async function rememberRecentStation(station: Station): Promise<Station[]> {
+  const current = await readRecentStations();
+  const next = [stationSummary(station), ...current.filter((entry) => entry.code !== station.code)].slice(0, 6);
+  await AsyncStorage.setItem(RECENT_STATIONS_KEY, JSON.stringify(next)).catch(() => undefined);
+  return next;
+}
+
 async function readRecentJourneys(): Promise<RecentJourney[]> {
   try {
     const parsed: unknown = JSON.parse((await AsyncStorage.getItem(RECENT_JOURNEYS_KEY)) ?? '[]');
@@ -44,10 +66,9 @@ async function readRecentJourneys(): Promise<RecentJourney[]> {
 }
 
 async function rememberRecentJourney(journey: RecentJourney): Promise<RecentJourney[]> {
-  const summary = (station: Station): Station => ({ code: station.code, name: station.name, city: station.city, ...(station.state ? { state: station.state } : {}) });
   const current = await readRecentJourneys();
   const next = [
-    { from: summary(journey.from), to: summary(journey.to) },
+    { from: stationSummary(journey.from), to: stationSummary(journey.to) },
     ...current.filter((entry) => entry.from.code !== journey.from.code || entry.to.code !== journey.to.code),
   ].slice(0, 4);
   await AsyncStorage.setItem(RECENT_JOURNEYS_KEY, JSON.stringify(next)).catch(() => undefined);
@@ -118,19 +139,34 @@ export function StationPicker({
   const [visible, setVisible] = useState(false);
   const [query, setQuery] = useState('');
   const [choices, setChoices] = useState<Station[]>(stations);
+  const [recentStations, setRecentStations] = useState<Station[]>([]);
   const [error, setError] = useState('');
+  const [searching, setSearching] = useState(false);
+  const stationScreenLabel = label === 'From' ? 'Source' : 'Destination';
+  const gradientId = `station-search-${label.toLocaleLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+
+  useEffect(() => {
+    if (!visible || variant !== 'journey') return;
+    let alive = true;
+    void readRecentStations().then((items) => { if (alive) setRecentStations(items); });
+    return () => { alive = false; };
+  }, [visible, variant]);
 
   useEffect(() => {
     if (!visible) return;
     if (!query.trim()) {
       setChoices(stations);
       setError('');
+      setSearching(false);
       return;
     }
+    setChoices([]);
+    setError('');
+    setSearching(true);
     let alive = true;
     const timer = setTimeout(() => {
       void api<{ results: Station[] }>(`/stations?q=${encodeURIComponent(query.trim())}&limit=30`)
-        .then((response) => { if (alive) { setChoices(response.results); setError(''); } })
+        .then((response) => { if (alive) { setChoices(response.results); setError(''); setSearching(false); } })
         .catch((reason) => {
           if (!alive) return;
           const needle = query.trim().toLocaleLowerCase();
@@ -139,12 +175,23 @@ export function StationPicker({
           );
           setChoices(cached);
           setError(cached.length ? 'Showing cached station matches. Recheck route details when online.' : messageOf(reason));
+          setSearching(false);
         });
     }, 220);
     return () => { alive = false; clearTimeout(timer); };
   }, [query, visible, stations]);
 
   const filtered = choices.filter((station) => station.code !== omit);
+  const recentForDisplay = recentStations.map((station) => {
+    const match = stations.find((item) => item.code === station.code);
+    return { ...match, ...station, state: station.state ?? match?.state };
+  });
+  const chooseStation = (station: Station) => {
+    if (station.code === omit) return;
+    void rememberRecentStation(station).then(setRecentStations);
+    onSelect(station);
+    setVisible(false);
+  };
   return (
     <>
       <Pressable
@@ -167,20 +214,93 @@ export function StationPicker({
           {selected ? <Text style={styles.muted}>{selected.city}{selected.state ? `, ${selected.state}` : ''}</Text> : null}
         </>}
       </Pressable>
-      <Modal visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}>
-        <Page>
-          <SectionTitle>Choose {label.toLowerCase()}</SectionTitle>
-          <Field label="Find a station" value={query} onChangeText={setQuery} placeholder="Station name, city or code" autoCapitalize="characters" />
-          {error ? <Notice tone={error.startsWith('Showing cached') ? 'warning' : 'error'}>{error}</Notice> : null}
-          {filtered.map((station) => (
-            <Pressable key={station.code} onPress={() => { onSelect(station); setVisible(false); }} style={{ backgroundColor: 'white', borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, padding: 13 }}>
-              <Text style={{ fontWeight: '800', color: COLORS.ink }}>{station.name} <Text style={{ color: COLORS.brandDark }}>({station.code})</Text></Text>
-              <Muted>{station.city}{station.state ? `, ${station.state}` : ''}</Muted>
-            </Pressable>
-          ))}
-          {!filtered.length && !error ? <Muted>No stations match your search.</Muted> : null}
-          <AppButton title="Close" secondary onPress={() => setVisible(false)} />
-        </Page>
+      <Modal visible={visible} animationType="slide" onRequestClose={() => setVisible(false)} presentationStyle={variant === 'journey' ? 'fullScreen' : undefined}>
+        {variant === 'journey' ? (
+          <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: 'white' }}>
+            <View style={{ height: 72, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 72 }}>
+              <Text style={{ color: '#142C5D', fontSize: 19, fontWeight: '900', letterSpacing: 0.1 }}>Search Station</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close station search" onPress={() => setVisible(false)} style={{ position: 'absolute', left: 10, width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: '#D6EDF2', alignItems: 'center', justifyContent: 'center' }}>
+                <X size={21} color="#1267B7" />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 52, paddingBottom: 32 }}>
+              <Text style={{ marginLeft: 28, marginBottom: 12, color: '#142C5D', fontSize: 17, fontWeight: '900' }}>{stationScreenLabel}</Text>
+              <View style={{ height: 58, marginHorizontal: 10, borderRadius: 31, backgroundColor: 'white', position: 'relative' }}>
+                <Svg pointerEvents="none" width="100%" height="100%" viewBox="0 0 360 58" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+                  <Defs>
+                    <SvgLinearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                      <Stop offset="0%" stopColor="#42BDD0" />
+                      <Stop offset="100%" stopColor="#4BC78E" />
+                    </SvgLinearGradient>
+                  </Defs>
+                  <Rect x="1" y="1" width="358" height="56" rx="28" fill="white" stroke={`url(#${gradientId})`} strokeWidth="2" />
+                </Svg>
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}>
+                  <Search size={21} color="#7A8085" />
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="Select Station"
+                    placeholderTextColor="#969A9D"
+                    accessibilityLabel={`Search ${stationScreenLabel.toLocaleLowerCase()}`}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="search"
+                    style={{ flex: 1, minWidth: 0, height: '100%', padding: 0, color: '#303236', fontFamily: 'serif', fontSize: 16 }}
+                  />
+                  <Pressable accessibilityRole="button" accessibilityLabel="Voice search unavailable" onPress={() => Alert.alert('Voice search', 'Voice station search is not available in this demo.')} hitSlop={8}>
+                    <Mic size={21} color="#7B8085" />
+                  </Pressable>
+                </View>
+              </View>
+
+              {query.trim() ? (
+                <View style={{ marginTop: 16, paddingHorizontal: 12 }}>
+                  {error ? <Text style={{ color: error.startsWith('Showing cached') ? COLORS.amber : COLORS.red, fontSize: 12, marginBottom: 8 }}>{error}</Text> : null}
+                  {searching ? <ActivityIndicator color={COLORS.brand} style={{ marginTop: 20 }} /> : filtered.length ? filtered.map((station) => (
+                    <Pressable key={station.code} accessibilityRole="button" accessibilityLabel={`Select ${station.name}, ${station.code}`} onPress={() => chooseStation(station)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={{ color: '#303236', fontSize: 15, fontWeight: '500', letterSpacing: 0.3 }}>{station.name.toLocaleUpperCase()} - {station.code}</Text>
+                        <Text style={{ marginTop: 2, color: '#969A9D', fontSize: 13 }}>{(station.state ?? station.city).toLocaleUpperCase()}</Text>
+                      </View>
+                      <ArrowUpRight size={20} color="#81868A" />
+                    </Pressable>
+                  )) : !error ? <Text style={{ paddingVertical: 24, color: '#7B8085', fontSize: 14, textAlign: 'center' }}>No stations match your search.</Text> : null}
+                </View>
+              ) : (
+                <View style={{ marginTop: 16, paddingHorizontal: 12 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                    <Clock size={21} color="#142C5D" />
+                    <Text style={{ color: '#1C2C4C', fontSize: 15, fontWeight: '600' }}>Recent Station Searches</Text>
+                  </View>
+                  {recentForDisplay.length ? recentForDisplay.map((station) => (
+                    <Pressable key={station.code} disabled={station.code === omit} accessibilityRole="button" accessibilityState={{ disabled: station.code === omit }} accessibilityLabel={`Select recent station ${station.name}, ${station.code}`} onPress={() => chooseStation(station)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={{ color: '#303236', fontSize: 15, fontWeight: '500', letterSpacing: 0.3 }}>{station.name.toLocaleUpperCase()} - {station.code}</Text>
+                        <Text style={{ marginTop: 2, color: '#969A9D', fontSize: 13 }}>{(station.state ?? station.city).toLocaleUpperCase()}</Text>
+                      </View>
+                      <ArrowUpRight size={20} color="#81868A" />
+                    </Pressable>
+                  )) : <Text style={{ paddingHorizontal: 4, paddingVertical: 8, color: '#969A9D', fontSize: 13 }}>Your recent station searches will appear here.</Text>}
+                </View>
+              )}
+            </ScrollView>
+          </SafeAreaView>
+        ) : (
+          <Page>
+            <SectionTitle>Choose {label.toLowerCase()}</SectionTitle>
+            <Field label="Find a station" value={query} onChangeText={setQuery} placeholder="Station name, city or code" autoCapitalize="characters" />
+            {error ? <Notice tone={error.startsWith('Showing cached') ? 'warning' : 'error'}>{error}</Notice> : null}
+            {filtered.map((station) => (
+              <Pressable key={station.code} onPress={() => chooseStation(station)} style={{ backgroundColor: 'white', borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, padding: 13 }}>
+                <Text style={{ fontWeight: '800', color: COLORS.ink }}>{station.name} <Text style={{ color: COLORS.brandDark }}>({station.code})</Text></Text>
+                <Muted>{station.city}{station.state ? `, ${station.state}` : ''}</Muted>
+              </Pressable>
+            ))}
+            {!filtered.length && !error ? <Muted>No stations match your search.</Muted> : null}
+            <AppButton title="Close" secondary onPress={() => setVisible(false)} />
+          </Page>
+        )}
       </Modal>
     </>
   );

@@ -18,7 +18,7 @@ export function getRecentStations(): Station[] {
 
 /** Most-recent-first, de-duplicated, capped at 6. */
 export function addRecentStation(s: Station, max = 6): Station[] {
-  const next = [{ code: s.code, name: s.name, city: s.city }, ...getRecentStations().filter((x) => x.code !== s.code)].slice(0, max);
+  const next = [{ code: s.code, name: s.name, city: s.city, ...(s.state ? { state: s.state } : {}) }, ...getRecentStations().filter((x) => x.code !== s.code)].slice(0, max);
   localStorage.setItem(STATIONS_KEY, JSON.stringify(next));
   return next;
 }
