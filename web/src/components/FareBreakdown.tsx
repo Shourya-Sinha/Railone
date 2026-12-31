@@ -17,6 +17,10 @@ export function FareBreakdown({ quote, compact }: { quote: FareQuote; compact?: 
             <dt>Demo base ₹{quote.baseAdultRupees} + category charge ₹{quote.surchargeRupees}</dt>
           </div>
         )}
+        {!!quote.paymentDiscountPaise && <div className="flex justify-between gap-3 text-emerald-700">
+          <dt>Payment method discount ({quote.paymentDiscountPercent ?? 3}%)</dt>
+          <dd className="font-semibold tabular-nums">−{inr(quote.paymentDiscountPaise)}</dd>
+        </div>}
         <div className="flex justify-between gap-3 border-t border-dashed border-slate-200 pt-2.5">
           <dt className="font-bold text-slate-900">Total (demo fare)</dt>
           <dd className="text-lg font-extrabold tabular-nums text-brand-900">{inr(quote.totalPaise)}</dd>

@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_TEST_CARDS, expiryValid, luhnValid, simulatePayment } from '../../src/domain/payment.js';
+import { bookingPaymentAmounts, DEMO_TEST_CARDS, expiryValid, luhnValid, simulatePayment } from '../../src/domain/payment.js';
 import { buildQrPayload, DEMO_WARNING } from '../../src/domain/qr.js';
 
 const NOW = new Date('2026-10-22T10:00:00Z');
 
 describe('sandbox payment simulator', () => {
+  it('applies the unreserved 3% discount only to UPI and card payments', () => {
+    expect(bookingPaymentAmounts(1000, 'DEMO_UPI', true)).toEqual({ amountPaise: 970, discountPaise: 30 });
+    expect(bookingPaymentAmounts(1000, 'DEMO_CARD', true)).toEqual({ amountPaise: 970, discountPaise: 30 });
+    expect(bookingPaymentAmounts(1000, 'WALLET', true)).toEqual({ amountPaise: 1000, discountPaise: 0 });
+    expect(bookingPaymentAmounts(1000, 'DEMO_UPI', false)).toEqual({ amountPaise: 1000, discountPaise: 0 });
+  });
+
   it('debits the wallet only when balance is sufficient', () => {
     expect(simulatePayment({ method: 'WALLET' }, 5000, 5000, NOW)).toMatchObject({ ok: true });
     expect(simulatePayment({ method: 'WALLET' }, 5001, 5000, NOW)).toMatchObject({ ok: false, code: 'INSUFFICIENT_BALANCE' });

@@ -9,7 +9,7 @@ import { calculatePlatformFare, calculateRefund, calculateUnreservedFareForRoute
 import { DEMO_FARE_TABLE } from '../domain/fareTable.js';
 import { demoRailDistanceKm } from '../domain/geo.js';
 import { validateUnreservedJourney } from '../domain/journey.js';
-import { simulatePayment, type PaymentInput } from '../domain/payment.js';
+import { bookingPaymentAmounts, simulatePayment, UNRESERVED_DIGITAL_DISCOUNT_PERCENT, type PaymentInput } from '../domain/payment.js';
 import { buildQrPayload, DEMO_WARNING } from '../domain/qr.js';
 import { generateTrains } from '../domain/trains.js';
 import { getStation } from './stationCache.js';
@@ -212,7 +212,8 @@ export async function payForBooking(userId: string, bookingId: string, payment: 
     throw new AppError(409, 'BOOKING_NOT_PAYABLE', booking.status === 'EXPIRED' ? 'The payment window for this booking has expired. Please book again.' : 'This booking has already been processed');
   }
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  const result = simulatePayment(payment, booking.totalFarePaise, user.walletBalancePaise);
+  const { amountPaise, discountPaise } = bookingPaymentAmounts(booking.totalFarePaise, payment.method, booking.type === 'UNRESERVED');
+  const result = simulatePayment(payment, amountPaise, user.walletBalancePaise);
 
   if (!result.ok) {
     if (result.code === 'INVALID_INSTRUMENT') {
@@ -221,7 +222,7 @@ export async function payForBooking(userId: string, bookingId: string, payment: 
     const txn = await prisma.transaction.create({
       data: {
         txnRef: demoTxnRef(), userId, bookingId: booking.id, type: 'BOOKING_PAYMENT', status: 'FAILED',
-        method: payment.method, amountPaise: booking.totalFarePaise, failureReason: result.reason,
+        method: payment.method, amountPaise, failureReason: result.reason,
       },
     });
     await audit('PAYMENT_FAILED', 'Transaction', { entityId: txn.id, actorId: userId, ip, meta: { bookingRef: booking.bookingRef, reason: result.code } });
@@ -235,39 +236,48 @@ export async function payForBooking(userId: string, bookingId: string, payment: 
   const qrPayload = buildQrPayload(
     {
       bookingRef: booking.bookingRef, type: booking.type, from: booking.source.code, to: booking.destination?.code,
-      journeyDate, adults: booking.adults, children: booking.children, totalPaise: booking.totalFarePaise,
+      journeyDate, adults: booking.adults, children: booking.children, totalPaise: amountPaise,
     },
     env.SESSION_SECRET,
   );
+  const fareBreakdown = discountPaise > 0 && booking.fareBreakdown && typeof booking.fareBreakdown === 'object' && !Array.isArray(booking.fareBreakdown)
+    ? {
+        ...(booking.fareBreakdown as Record<string, Prisma.JsonValue>),
+        paymentDiscountPercent: UNRESERVED_DIGITAL_DISCOUNT_PERCENT,
+        paymentDiscountPaise: discountPaise,
+        totalPaise: amountPaise,
+      } as Prisma.InputJsonObject
+    : booking.fareBreakdown as Prisma.InputJsonValue;
 
   const txnRef = demoTxnRef();
   const successfulTransaction = await prisma.$transaction(async (tx) => {
     if (payment.method === 'WALLET') {
       const debit = await tx.user.updateMany({
-        where: { id: userId, walletBalancePaise: { gte: booking.totalFarePaise } },
-        data: { walletBalancePaise: { decrement: booking.totalFarePaise } },
+        where: { id: userId, walletBalancePaise: { gte: amountPaise } },
+        data: { walletBalancePaise: { decrement: amountPaise } },
       });
       if (debit.count === 0) throw new AppError(402, 'INSUFFICIENT_BALANCE', 'Insufficient demo wallet balance');
     }
     const confirm = await tx.booking.updateMany({
       where: { id: booking.id, status: 'PENDING_PAYMENT' },
-      data: { status: 'CONFIRMED', paidAt: now, paymentMethod: payment.method, qrPayload, validFrom: now, validUntil, holdExpiresAt: null },
+      data: { status: 'CONFIRMED', paidAt: now, paymentMethod: payment.method, qrPayload, totalFarePaise: amountPaise, fareBreakdown, validFrom: now, validUntil, holdExpiresAt: null },
     });
     if (confirm.count === 0) throw new AppError(409, 'BOOKING_NOT_PAYABLE', 'This booking has already been processed');
     const fresh = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { walletBalancePaise: true } });
     const txn = await tx.transaction.create({
       data: {
         txnRef, userId, bookingId: booking.id, type: 'BOOKING_PAYMENT', status: 'SUCCESS', method: payment.method,
-        amountPaise: booking.totalFarePaise, balanceAfterPaise: payment.method === 'WALLET' ? fresh.walletBalancePaise : null, meta: result.meta,
+        amountPaise, balanceAfterPaise: payment.method === 'WALLET' ? fresh.walletBalancePaise : null,
+        meta: { ...result.meta, ...(discountPaise > 0 ? { discountPercent: String(UNRESERVED_DIGITAL_DISCOUNT_PERCENT), discountPaise: String(discountPaise) } : {}) },
       },
     });
     await notify(tx, userId, {
       kind: 'BOOKING_CONFIRMED',
       title: booking.type === 'PLATFORM' ? 'Demo platform ticket ready' : 'Demo journey ticket ready',
-      body: `${booking.bookingRef} · ${booking.source.code}${booking.destination ? ' → ' + booking.destination.code : ''} · ${formatINR(booking.totalFarePaise)} (simulated). Not valid for travel.`,
+      body: `${booking.bookingRef} · ${booking.source.code}${booking.destination ? ' → ' + booking.destination.code : ''} · ${formatINR(amountPaise)} (simulated). Not valid for travel.`,
       link: `/tickets/${booking.id}`,
     });
-    await audit('PAYMENT_SUCCEEDED', 'Transaction', { db: tx, entityId: txn.id, actorId: userId, ip, meta: { bookingRef: booking.bookingRef, method: payment.method, amountPaise: booking.totalFarePaise } });
+    await audit('PAYMENT_SUCCEEDED', 'Transaction', { db: tx, entityId: txn.id, actorId: userId, ip, meta: { bookingRef: booking.bookingRef, method: payment.method, amountPaise, discountPaise } });
     return txn;
   });
 

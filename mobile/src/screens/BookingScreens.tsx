@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StatusBar, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, Clock, Info, Mic, Search, Ticket, TrainFront, X } from 'lucide-react-native';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Clock, CreditCard, Info, Mic, Search, Ticket, TrainFront, X, Zap } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -18,8 +18,6 @@ import type { Booking, BookingDetailsResponse, FareQuote, PageMeta, PaymentInput
 import { AppButton, COLORS, Counter, Field, formatDate, formatDateTime, Loading, Money, Muted, Notice, Page, Panel, SectionTitle, styles } from '../ui';
 
 export const PROTOTYPE_NOTICE = 'Prototype only: this is a simulated booking preview, not an official ticket. No real payment is processed. Not valid for travel or entry to any railway premises.';
-const BKG_DESTINATIONS = new Set(['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP']);
-const TRAIN_LABEL: Record<TrainType, string> = { ORDINARY: 'Ordinary', EXPRESS: 'Mail / Express', SUPERFAST: 'Superfast' };
 const RECENT_JOURNEYS_KEY = 'rw1.recentJourneys';
 const RECENT_STATIONS_KEY = 'rw1.recentStations';
 type RecentJourney = { from: Station; to: Station };
@@ -320,6 +318,10 @@ function FarePanel({ fare, warning }: { fare: FareQuote; warning?: string }) {
           <Money paise={line.amountPaise} />
         </View>
       ))}
+      {!!fare.paymentDiscountPaise ? <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+        <Muted>Payment method discount ({fare.paymentDiscountPercent ?? 3}%)</Muted>
+        <Text style={{ color: COLORS.green, fontWeight: '700' }}>−₹{(fare.paymentDiscountPaise / 100).toFixed(2)}</Text>
+      </View> : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderColor: COLORS.line, paddingTop: 10 }}>
         <Text style={styles.sectionTitle}>Total estimate</Text><Money paise={fare.totalPaise} large />
       </View>
@@ -327,8 +329,8 @@ function FarePanel({ fare, warning }: { fare: FareQuote; warning?: string }) {
   );
 }
 
-function StepBar({ step }: { step: 'journey' | 'passengers' | 'review' }) {
-  const values = ['journey', 'passengers', 'review'] as const;
+function StepBar({ step }: { step: 'journey' | 'passengers' }) {
+  const values = ['journey', 'passengers'] as const;
   const active = values.indexOf(step);
   return (
     <View style={{ flexDirection: 'row', gap: 7 }}>
@@ -344,7 +346,7 @@ function StepBar({ step }: { step: 'journey' | 'passengers' | 'review' }) {
 
 export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { online, onlineAuthenticated, submit } = useOfflineSync();
+  const { online, submit } = useOfflineSync();
   const { stations, error: stationError } = useStations();
   const today = useToday();
   const [from, setFrom] = useState<Station | null>(null);
@@ -353,7 +355,7 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
   const [trainType, setTrainType] = useState<TrainType>('EXPRESS');
-  const [step, setStep] = useState<'journey' | 'passengers' | 'review'>('journey');
+  const [step, setStep] = useState<'journey' | 'passengers'>('journey');
   const [fare, setFare] = useState<FareQuote | null>(null);
   const [fareLoading, setFareLoading] = useState(false);
   const [quoteUnavailable, setQuoteUnavailable] = useState(false);
@@ -378,7 +380,6 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
     return () => { alive = false; };
   }, []);
   const totalPassengers = adults + children;
-  const isBkgShortRoute = !!from && !!to && ((from.code === 'BKG' && BKG_DESTINATIONS.has(to.code)) || (to.code === 'BKG' && BKG_DESTINATIONS.has(from.code)));
 
   const validateJourney = () => {
     if (!from || !to) return 'Choose both departure and destination stations.';
@@ -434,10 +435,14 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   };
 
   const changed = (update: () => void) => { update(); setFare(null); setQuoteUnavailable(false); setAgree(false); setFareBreakdownVisible(false); setError(''); setInfo(''); };
-  const continueToReview = () => {
+  const bookNow = () => {
     if (!fare && !quoteUnavailable && online) return;
+    if (!agree) {
+      setError('Please acknowledge that this is a simulated prototype booking.');
+      return;
+    }
     setError('');
-    setStep('review');
+    void createBooking();
   };
   const proceedToBooking = async () => {
     const issue = validateJourney();
@@ -640,8 +645,17 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
             <Text style={{ color: '#30363B', fontSize: 12, fontStyle: 'italic' }}>By proceeding further you agree to our </Text>
             <Pressable accessibilityRole="link" onPress={() => Alert.alert('Terms & Conditions', 'This prototype booking is simulated and not valid for travel.')}><Text style={{ color: '#236DA8', fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' }}>Terms &amp; Conditions</Text></Pressable>
           </View>
-          <Pressable accessibilityRole="button" disabled={!canBookNow || totalPassengers < 1 || adults < 1} onPress={continueToReview} style={{ height: 58, borderRadius: 32, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center', opacity: !canBookNow || totalPassengers < 1 || adults < 1 ? 0.5 : 1 }}>
-            <Text style={{ color: 'white', fontSize: 18, fontWeight: '600' }}>Book Now</Text>
+          <View style={{ borderWidth: 1, borderColor: '#D8E7F7', borderRadius: 16, backgroundColor: '#F6FBFF', padding: 12, marginBottom: 14 }}>
+            <Text style={{ color: '#142C5D', fontSize: 13, fontWeight: '800' }}>Prototype acknowledgement</Text>
+            <Notice tone="warning">This is a simulated booking only. No real payment will be processed and the resulting ticket is not valid for travel.</Notice>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agree }} onPress={() => setAgree((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+              <View style={{ height: 22, width: 22, borderWidth: 2, borderRadius: 6, borderColor: agree ? COLORS.brand : COLORS.line, backgroundColor: agree ? COLORS.brand : 'white', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'white', fontWeight: '900' }}>{agree ? '✓' : ''}</Text></View>
+              <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this prototype creates a simulated journey booking.</Text>
+            </Pressable>
+          </View>
+          {info ? <Notice tone="warning">{info}</Notice> : null}
+          <Pressable accessibilityRole="button" disabled={!canBookNow || totalPassengers < 1 || adults < 1 || !agree || busy} onPress={bookNow} style={{ height: 58, borderRadius: 32, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center', opacity: !canBookNow || totalPassengers < 1 || adults < 1 || !agree || busy ? 0.5 : 1 }}>
+            <Text style={{ color: 'white', fontSize: 18, fontWeight: '600' }}>{busy ? 'Creating booking…' : 'Book Now'}</Text>
           </Pressable>
         </ScrollView>
 
@@ -700,30 +714,6 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
         <AppButton title="Continue to passengers" onPress={() => void proceedToBooking()} disabled={!from || !to} />
       </Panel> : null}
 
-      {step === 'review' && (fare || quoteUnavailable || !online) ? <>
-        <Panel>
-          <SectionTitle>Review your booking</SectionTitle>
-          <Text style={{ color: COLORS.brandDark, fontWeight: '900', fontSize: 18 }}>{from?.code} → {to?.code}</Text>
-          <Muted>{from?.name} → {to?.name}</Muted>
-          <Muted>{formatDate(date)} · {TRAIN_LABEL[trainType]} · {adults} adult{adults === 1 ? '' : 's'}{children ? `, ${children} child${children === 1 ? '' : 'ren'}` : ''}</Muted>
-          <Notice tone="warning">No individual train is selected or seat reserved. This is a simulated booking request only; it is not a travel ticket.</Notice>
-          {fare?.distanceKm ? <Muted>Approx. {fare.distanceKm} km geographic estimate; not rail mileage or chargeable distance.</Muted> : null}
-          {isBkgShortRoute ? <Notice>BKG route fare inputs use the prototype’s short-route table estimates. Route mileage and live fare have not been verified.</Notice> : null}
-        </Panel>
-        {fare ? <FarePanel fare={fare} warning={!online || !onlineAuthenticated ? 'This cached estimate is not an approved fare for a pending draft. The server will calculate the fare after sync, before payment.' : 'Indicative prototype estimate only; this is not a railway quote.'} /> : <Notice tone="warning">No fare quote is available offline. The server must accept this draft and calculate the final amount before online payment. Do not treat this as a ticket.</Notice>}
-        <Panel>
-          <SectionTitle>Prototype acknowledgement</SectionTitle>
-          <Notice tone="warning">The ticket will be invalid for travel. No real payment will be processed. A QR code, if shown, is only test output.</Notice>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agree }} onPress={() => setAgree((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
-            <View style={{ height: 22, width: 22, borderWidth: 2, borderRadius: 6, borderColor: agree ? COLORS.brand : COLORS.line, backgroundColor: agree ? COLORS.brand : 'white', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'white', fontWeight: '900' }}>{agree ? '✓' : ''}</Text></View>
-            <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this is a simulated prototype booking.</Text>
-          </Pressable>
-          {error ? <Notice tone="error">{error}</Notice> : null}
-          {info ? <Notice tone="warning">{info}</Notice> : null}
-          <AppButton title={fare && online && onlineAuthenticated ? 'Confirm and continue to test checkout' : 'Save Pending sync draft'} onPress={() => void createBooking()} loading={busy} disabled={!agree} />
-          <AppButton title="Back to passenger details" onPress={() => setStep('passengers')} secondary />
-        </Panel>
-      </> : null}
     </Page>
   );
 }
@@ -804,7 +794,9 @@ export function CheckoutScreen() {
   const [busy, setBusy] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
-  const [method, setMethod] = useState<PaymentInput['method']>('WALLET');
+  const [method, setMethod] = useState<PaymentInput['method'] | null>(null);
+  const [instrumentSheet, setInstrumentSheet] = useState<'upi' | 'card' | null>(null);
+  const [reviewVisible, setReviewVisible] = useState(false);
   const [upiId, setUpiId] = useState('success@demoupi');
   const [cardNumber, setCardNumber] = useState('');
   const [expiry, setExpiry] = useState('');
@@ -830,23 +822,48 @@ export function CheckoutScreen() {
   const canPay = method === 'WALLET' ||
     (method === 'DEMO_UPI' && /^[a-z0-9._-]{2,64}@[a-z]{2,32}$/i.test(upiId.trim())) ||
     (method === 'DEMO_CARD' && /^\d{12,19}$/.test(cleanCard) && /^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry) && /^\d{3}$/.test(cvv));
-  const payload: PaymentInput = method === 'WALLET'
-    ? { method }
-    : method === 'DEMO_UPI'
-      ? { method, upiId: upiId.trim() }
-      : { method, cardNumber: cleanCard, expiry, cvv, ...(nameOnCard.trim() ? { nameOnCard: nameOnCard.trim() } : {}) };
 
-  const pay = async () => {
+  const discountPaise = booking?.type === 'UNRESERVED' && method && method !== 'WALLET'
+    ? Math.round(booking.totalPaise * 3 / 100)
+    : 0;
+  const payablePaise = Math.max(0, (booking?.totalPaise ?? 0) - discountPaise);
+  const payableLabel = `₹${(payablePaise / 100).toLocaleString('en-IN', { minimumFractionDigits: discountPaise > 0 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+  const pay = async (selectedMethod: PaymentInput['method']) => {
     if (!booking) return;
+    const payload: PaymentInput = selectedMethod === 'WALLET'
+      ? { method: selectedMethod }
+      : selectedMethod === 'DEMO_UPI'
+        ? { method: selectedMethod, upiId: upiId.trim() }
+        : { method: selectedMethod, cardNumber: cleanCard, expiry, cvv, ...(nameOnCard.trim() ? { nameOnCard: nameOnCard.trim() } : {}) };
     setWorking(true); setError('');
     try {
       await api(`/bookings/${booking.id}/pay`, { method: 'POST', body: payload });
       await refresh();
       navigation.replace('Ticket', { bookingId: booking.id });
     } catch (reason) {
-      setError(messageOf(reason));
       await load(false);
+      setError(messageOf(reason));
     } finally { setWorking(false); }
+  };
+
+  const continuePayment = () => {
+    if (!method) return;
+    setError('');
+    if (method === 'WALLET') void pay(method);
+    else setInstrumentSheet(method === 'DEMO_UPI' ? 'upi' : 'card');
+  };
+
+  const confirmInstrument = () => {
+    if (!method || !canPay) return;
+    const selectedMethod = method;
+    setInstrumentSheet(null);
+    void pay(selectedMethod);
+  };
+
+  const selectMethod = (next: PaymentInput['method']) => {
+    setMethod(next);
+    setError('');
   };
 
   if (busy) return <Page topSafeArea={false}><Loading /></Page>;
@@ -856,47 +873,115 @@ export function CheckoutScreen() {
     <AppButton title={booking.status === 'CONFIRMED' ? 'View test ticket' : 'Back to bookings'} onPress={() => booking.status === 'CONFIRMED' ? navigation.replace('Ticket', { bookingId: booking.id }) : navigation.navigate('MainTabs', { screen: 'Home' })} />
   </Page>;
 
+  const options: { value: PaymentInput['method']; label: string }[] = [
+    { value: 'WALLET', label: 'R-Wallet' },
+    { value: 'DEMO_UPI', label: 'UPI' },
+    { value: 'DEMO_CARD', label: 'Other Payment Methods' },
+  ];
+
   return (
-    <Page topSafeArea={false} refreshing={working}>
-      <Text style={{ fontSize: 23, fontWeight: '900', color: COLORS.ink }}>Test checkout</Text>
-      <Notice tone="warning">No real payment will be processed. UPI and card entries are validated for prototype testing only. Never enter real payment details.</Notice>
-      <Panel>
-        <SectionTitle>Booking summary</SectionTitle>
-        <Muted>{booking.source.name} ({booking.source.code}){booking.destination ? ` → ${booking.destination.name} (${booking.destination.code})` : ' · platform entry'}</Muted>
-        <Muted>{formatDate(booking.journeyDate)} · {booking.passengers} passenger{booking.passengers === 1 ? '' : 's'}</Muted>
-        {booking.holdExpiresAt ? <Muted>Payment hold ends {formatDateTime(booking.holdExpiresAt)}.</Muted> : null}
-        <Money paise={booking.totalPaise} large />
-        <Text style={styles.label}>Payment method</Text>
-        {([
-          ['WALLET', 'Test wallet'], ['DEMO_UPI', 'Test UPI entry'], ['DEMO_CARD', 'Test card entry'],
-        ] as const).map(([value, label]) => (
-          <Pressable key={value} onPress={() => setMethod(value)} accessibilityRole="radio" accessibilityState={{ selected: method === value }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: method === value ? COLORS.brand : COLORS.line, backgroundColor: method === value ? '#EFF6FF' : 'white' }}>
-            <Text style={{ fontSize: 18, color: COLORS.brand }}>{method === value ? '◉' : '○'}</Text><Text style={{ color: COLORS.ink, fontWeight: '700' }}>{label}</Text>
-          </Pressable>
-        ))}
-        {method === 'WALLET' ? <Notice>Available test balance: <Money paise={walletPaise} />. Test wallet credits have no monetary value.</Notice> : null}
-        {method === 'DEMO_UPI' ? <>
-          <Field label="Test UPI ID (never enter a real payment ID)" value={upiId} onChangeText={setUpiId} autoCapitalize="none" placeholder="success@demoupi" />
-          <Muted>Use success@demoupi for approval or fail@demoupi to simulate a decline.</Muted>
-        </> : null}
-        {method === 'DEMO_CARD' ? <>
-          <Field label="Test card number (never enter a real card)" value={cardNumber} onChangeText={(value) => setCardNumber(value.replace(/[^\d ]/g, '').slice(0, 19))} keyboardType="number-pad" placeholder="4111 1111 1111 1111" />
-          <Muted>Only test cards are accepted: 4111 1111 1111 1111 approves; 4000 0000 0000 0002 declines. Any other number is rejected.</Muted>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Field style={{ flex: 1 }} label="Expiry (MM/YY)" value={expiry} onChangeText={(value) => { const digits = value.replace(/\D/g, '').slice(0, 4); setExpiry(digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits); }} placeholder="12/30" maxLength={5} keyboardType="number-pad" />
-            <Field style={{ flex: 1 }} label="Test CVV" value={cvv} onChangeText={(value) => setCvv(value.replace(/\D/g, '').slice(0, 3))} keyboardType="number-pad" secureTextEntry placeholder="123" />
+    <View style={{ flex: 1, backgroundColor: '#FFF8FC' }}>
+      <StatusBar barStyle="light-content" />
+      <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: '#0867F5' }}>
+        <View style={{ backgroundColor: '#0867F5', paddingTop: 38, paddingBottom: 28, paddingHorizontal: 15 }}>
+          <View style={{ height: 66, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'Journey' })} style={{ width: 58, height: 58, borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', borderRadius: 30, alignItems: 'center', justifyContent: 'center' }}>
+              <ArrowLeft size={25} color="white" />
+            </Pressable>
+            <Text style={{ color: 'white', fontSize: 25, fontWeight: '700', letterSpacing: 0.2 }}>Make Payment</Text>
           </View>
-          <Field label="Name (optional)" value={nameOnCard} onChangeText={setNameOnCard} autoCapitalize="words" placeholder="Test user" />
-        </> : null}
-        {error ? <Notice tone="error">{error}</Notice> : null}
-        {method === 'WALLET' && walletPaise < booking.totalPaise ? <>
-          <Notice tone="warning">This test wallet does not have enough credits for this booking.</Notice>
-          <AppButton title="Add test wallet credits" secondary onPress={() => navigation.navigate('Wallet')} />
-        </> : null}
-        <AppButton title="Confirm simulated payment" onPress={() => void pay()} loading={working} disabled={!canPay} />
-        <AppButton title="Cancel and return" onPress={() => navigation.goBack()} secondary />
-      </Panel>
-    </Page>
+
+          <View style={{ marginTop: 44, borderRadius: 16, backgroundColor: 'white', paddingHorizontal: 16, paddingVertical: 14 }}>
+            <View style={{ minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ color: '#142C5D', fontSize: 18, fontWeight: '800', letterSpacing: 0.4 }}>
+                  {booking.source.code} <Text style={{ color: '#A1A7AC' }}>→</Text>{booking.destination ? ` ${booking.destination.code}` : ' Platform'}
+                </Text>
+                {discountPaise > 0 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 }}>
+                  <View style={{ width: 22, height: 22, borderRadius: 12, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center' }}><Zap size={14} color="white" fill="white" /></View>
+                  <Text style={{ color: '#3575B3', fontSize: 13, fontWeight: '600' }}>Discount Applied: 3%</Text>
+                </View> : null}
+              </View>
+              <View style={{ alignItems: 'flex-end', justifyContent: 'center' }}>
+                <Text style={{ color: '#142C5D', fontSize: 21, fontWeight: '800' }}>Pay {payableLabel}</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: reviewVisible }} onPress={() => setReviewVisible((visible) => !visible)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 3 }}>
+                  <Text style={{ color: '#40464D', fontSize: 14 }}>Review</Text><ChevronDown size={17} color="#263746" style={{ transform: [{ rotate: reviewVisible ? '180deg' : '0deg' }] }} />
+                </Pressable>
+              </View>
+            </View>
+            {reviewVisible ? <View nativeID="payment-review-details" style={{ borderTopWidth: 1, borderColor: '#E5E7EB', marginTop: 12, paddingTop: 10, gap: 4 }}>
+              <Text style={{ color: '#46515C', fontSize: 13 }}>{booking.source.name}{booking.destination ? ` → ${booking.destination.name}` : ' · platform entry'}</Text>
+              <Text style={{ color: '#68747A', fontSize: 12 }}>{formatDate(booking.journeyDate)} · {booking.passengers} passenger{booking.passengers === 1 ? '' : 's'} · {booking.classCode}</Text>
+              <Text style={{ color: '#68747A', fontSize: 12 }}>{booking.type === 'UNRESERVED' ? `${booking.trainType ?? 'Unreserved'} · no individual train or seat selected` : 'Platform ticket'}</Text>
+              <Text style={{ color: '#68747A', fontSize: 12 }}>Booking ref · {booking.bookingRef}</Text>
+              {booking.holdExpiresAt ? <Text style={{ color: '#68747A', fontSize: 12 }}>Payment hold ends {formatDateTime(booking.holdExpiresAt)}.</Text> : null}
+            </View> : null}
+          </View>
+        </View>
+      </SafeAreaView>
+
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 15, paddingTop: 30, paddingBottom: 34 }}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Payment method" style={{ borderWidth: 1, borderColor: '#CFC8D0', borderRadius: 30, overflow: 'hidden', backgroundColor: '#FFF8FC' }}>
+          {options.map(({ value, label }, index) => {
+            const selected = method === value;
+            return <React.Fragment key={value}>
+              <Pressable accessibilityRole="radio" accessibilityLabel={value === 'WALLET' ? 'R-Wallet, balance ₹23.00' : label} accessibilityState={{ selected }} onPress={() => selectMethod(value)} style={{ minHeight: 96, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 17, gap: 20, backgroundColor: selected ? '#EDF8FB' : 'transparent' }}>
+                {value === 'WALLET' ? <View style={{ width: 43, height: 43, borderRadius: 22, backgroundColor: '#1250B6', alignItems: 'center', justifyContent: 'center' }}><TrainFront size={25} color="white" strokeWidth={2.4} /></View>
+                  : value === 'DEMO_UPI' ? <View style={{ width: 43, alignItems: 'center', justifyContent: 'center' }}><ArrowUpRight size={27} color="#D58B00" strokeWidth={3} /></View>
+                    : <View style={{ width: 43, alignItems: 'center', justifyContent: 'center' }}><CreditCard size={28} color="#72777D" strokeWidth={1.8} /></View>}
+                <View style={{ flex: 1, justifyContent: 'center' }}>
+                  <Text style={{ color: '#4B4F54', fontSize: 18, fontWeight: value === 'WALLET' ? '500' : '600' }}>{label}</Text>
+                  {value === 'WALLET' ? <Text style={{ color: '#0B7959', fontSize: 25, fontWeight: '900', marginTop: 2 }}>₹ 23.00</Text> : null}
+                </View>
+                <ChevronRight size={25} color="#1F2933" strokeWidth={2} />
+              </Pressable>
+              {index < options.length - 1 ? <View style={{ height: 1, borderBottomWidth: 1, borderStyle: 'dashed', borderColor: '#BEB8C0', marginHorizontal: 1 }} /> : null}
+            </React.Fragment>;
+          })}
+        </View>
+
+        {method ? <Pressable accessibilityRole="button" onPress={continuePayment} disabled={working} style={{ height: 74, borderRadius: 40, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center', marginHorizontal: 8, marginTop: 44, opacity: working ? 0.65 : 1 }}>
+          <Text style={{ color: 'white', fontSize: 19, fontWeight: '500' }}>{working ? 'Processing sandbox payment…' : `Pay Using ${options.find((option) => option.value === method)?.label}`}</Text>
+        </Pressable> : null}
+
+        {method === 'WALLET' && walletPaise < booking.totalPaise ? <View style={{ marginTop: 16 }}><Notice tone="warning">This demo wallet may not have enough credits. The sandbox will validate its balance before confirming.</Notice></View> : null}
+        {error ? <View style={{ marginTop: 18 }}><Notice tone="error">{error}. No real money was moved — this is a sandbox. Select a method to retry.</Notice></View> : null}
+        <View style={{ marginTop: 26, paddingHorizontal: 10 }}>
+          <Text style={{ color: '#63707B', fontSize: 12, lineHeight: 18, textAlign: 'center' }}>Prototype checkout only. No real payment is processed. Never enter real payment details.</Text>
+        </View>
+      </ScrollView>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={{ backgroundColor: '#FFF8FC' }} />
+
+      <Modal visible={instrumentSheet !== null} transparent animationType="slide" onRequestClose={() => setInstrumentSheet(null)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close payment details" onPress={() => setInstrumentSheet(null)} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.42)' }} />
+          <View accessibilityViewIsModal style={{ maxHeight: '86%', borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: 'white', paddingTop: 12, paddingHorizontal: 20, paddingBottom: 24 }}>
+            <View style={{ alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: '#D8D8D8', marginBottom: 16 }} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <Text style={{ color: '#142C5D', fontSize: 18, fontWeight: '900' }}>{instrumentSheet === 'upi' ? 'Sandbox UPI' : 'Sandbox card'}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close payment details" onPress={() => setInstrumentSheet(null)} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}><X size={19} color="#334155" /></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+              <Notice tone="warning">Test details only. Never enter a real UPI ID or card number. No real payment will be processed.</Notice>
+              {instrumentSheet === 'upi' ? <>
+                <Field label="UPI ID (sandbox)" value={upiId} onChangeText={(value) => setUpiId(value.trim())} autoCapitalize="none" keyboardType="email-address" placeholder="success@demoupi" />
+                <Muted>Use success@demoupi to approve or fail@demoupi to simulate a decline.</Muted>
+              </> : <>
+                <Field label="Card number (test)" value={cardNumber} onChangeText={(value) => setCardNumber(value.replace(/[^\d ]/g, '').slice(0, 19))} keyboardType="number-pad" placeholder="4111 1111 1111 1111" />
+                <Muted>Only sandbox cards are accepted: 4111 1111 1111 1111 approves; 4000 0000 0000 0002 declines.</Muted>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <Field style={{ flex: 1 }} label="Expiry (MM/YY)" value={expiry} onChangeText={(value) => { const digits = value.replace(/\D/g, '').slice(0, 4); setExpiry(digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits); }} placeholder="12/30" maxLength={5} keyboardType="number-pad" />
+                  <Field style={{ flex: 1 }} label="CVV (test)" value={cvv} onChangeText={(value) => setCvv(value.replace(/\D/g, '').slice(0, 3))} keyboardType="number-pad" secureTextEntry placeholder="123" />
+                </View>
+                <Field label="Name (optional)" value={nameOnCard} onChangeText={setNameOnCard} autoCapitalize="words" placeholder="Test user" />
+              </>}
+              <View style={{ marginTop: 12 }}><AppButton title={`Confirm simulated payment · ${payableLabel}`} onPress={confirmInstrument} loading={working} disabled={!canPay} /></View>
+              <AppButton title="Cancel" secondary onPress={() => setInstrumentSheet(null)} />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 

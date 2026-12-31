@@ -222,6 +222,22 @@ d('RailwayOne Pro API', () => {
       expect(notes.body.notifications.map((n: { kind: string }) => n.kind)).toEqual(expect.arrayContaining(['BOOKING_CONFIRMED', 'BOOKING_CANCELLED']));
     });
 
+    it('applies the displayed 3% discount to unreserved UPI/card payments only', async () => {
+      const a = await register('payment-discount');
+      const created = await a.post('/api/bookings/unreserved').set(H).send({
+        from: 'BKG', to: 'PNBE', journeyDate: istToday(), trainType: 'ORDINARY', adults: 1, children: 0,
+      });
+      expect(created.status).toBe(201);
+      expect(created.body.booking.totalPaise).toBe(1000);
+
+      const paid = await a.post(`/api/bookings/${created.body.booking.id}/pay`).set(H).send({ method: 'DEMO_UPI', upiId: 'success@demoupi' });
+      expect(paid.status).toBe(200);
+      expect(paid.body.booking.totalPaise).toBe(970);
+      expect(paid.body.booking.fare).toMatchObject({ paymentDiscountPercent: 3, paymentDiscountPaise: 30, totalPaise: 970 });
+      const wallet = await a.get('/api/wallet?type=BOOKING_PAYMENT&pageSize=10');
+      expect(wallet.body.transactions[0]).toMatchObject({ amountPaise: 970, meta: { discountPercent: '3', discountPaise: '30' } });
+    });
+
     it('rejects wallet payment when balance is insufficient', async () => {
       const a = await register('poor');
       const created = await a.post('/api/bookings/unreserved').set(H).send({ from: 'NDLS', to: 'MAS', journeyDate: istToday(), trainType: 'SUPERFAST', adults: 4, children: 0 });
@@ -290,6 +306,8 @@ d('RailwayOne Pro API', () => {
       const paid = await a.post(`/api/bookings/${created.body.booking.id}/pay`).set(H).send({ method: 'DEMO_UPI', upiId: 'success@demoupi' }).expect(200);
       const details = await a.get(`/api/bookings/${created.body.booking.id}`);
       expect(details.body.payment).toMatchObject({ txnRef: paid.body.txnRef, method: 'DEMO_UPI', vpa: 'su***@demoupi' });
+      expect(details.body.booking.totalPaise).toBe(3000);
+      expect(details.body.booking.fare.paymentDiscountPaise).toBeUndefined();
       expect(details.body.booking.validityRule).toContain('2 hours from payment');
       const cancel = await a.post(`/api/bookings/${created.body.booking.id}/cancel`).set(H);
       expect(cancel.status).toBe(409);

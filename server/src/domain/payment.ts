@@ -20,7 +20,16 @@ export const DEMO_TEST_CARDS: Record<string, 'SUCCESS' | 'DECLINED'> = {
 
 export const DEMO_UPI_SUCCESS = 'success@demoupi';
 export const DEMO_UPI_FAIL = 'fail@demoupi';
+export const UNRESERVED_DIGITAL_DISCOUNT_PERCENT = 3;
 const VPA_RE = /^[a-z0-9.\-_]{2,64}@[a-z]{2,32}$/i;
+
+/** Applies the demo-only 3% discount to unreserved UPI/card payments, never wallet payments. */
+export function bookingPaymentAmounts(totalPaise: number, method: PaymentInput['method'], isUnreserved: boolean) {
+  const discountPaise = isUnreserved && method !== 'WALLET'
+    ? Math.round(totalPaise * UNRESERVED_DIGITAL_DISCOUNT_PERCENT / 100)
+    : 0;
+  return { amountPaise: totalPaise - discountPaise, discountPaise };
+}
 
 export function luhnValid(num: string): boolean {
   if (!/^\d{12,19}$/.test(num)) return false;
