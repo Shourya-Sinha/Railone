@@ -43,8 +43,8 @@ export function LoginPage() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next')) ?? '/';
-  const [differentUser, setDifferentUser] = useState(!rememberedAccount);
-  const [phone, setPhone] = useState(rememberedAccount?.phone ?? '');
+  const phone = rememberedAccount?.phone ?? '';
+  const hasRememberedAccount = Boolean(phone);
   const [mpin, setMpin] = useState('');
   const [mode, setMode] = useState<'LOGIN' | 'RESET'>('LOGIN');
   const [otp, setOtp] = useState('');
@@ -56,21 +56,12 @@ export function LoginPage() {
   const [notice, setNotice] = useState('');
   const [forgotNotice, setForgotNotice] = useState('');
 
-  const changePhone = (value: string) => {
-    const nextPhone = value.replace(/\D/g, '').slice(0, 10);
-    if (nextPhone !== phone) {
-      setOtpSent(false);
-      setOtp(''); setNewMpin(''); setConfirmMpin('');
-    }
-    setPhone(nextPhone);
-  };
-
   const submitLogin = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
     setNotice('');
     setForgotNotice('');
-    if (!phonePattern.test(phone)) { setError('Enter a valid 10-digit mobile number.'); return; }
+    if (!hasRememberedAccount || !phonePattern.test(phone)) { setError('No registered account is saved in this browser. Register first or sign in on the browser where your account is remembered.'); return; }
     if (!pinPattern.test(mpin)) { setError('Enter all six mPIN digits.'); return; }
     setLoading(true);
     try {
@@ -86,7 +77,7 @@ export function LoginPage() {
   const sendResetOtp = async () => {
     setError('');
     setNotice('');
-    if (!phonePattern.test(phone)) { setError('Enter a valid 10-digit mobile number first.'); return; }
+    if (!hasRememberedAccount || !phonePattern.test(phone)) { setError('No saved account is available for mPIN reset in this browser.'); return; }
     setLoading(true);
     try {
       await requestPhoneOtp(phone, 'RESET_MPIN');
@@ -103,7 +94,7 @@ export function LoginPage() {
     event.preventDefault();
     setError('');
     setNotice('');
-    if (!phonePattern.test(phone)) { setError('Enter a valid 10-digit mobile number.'); return; }
+    if (!hasRememberedAccount || !phonePattern.test(phone)) { setError('No saved account is available for mPIN reset in this browser.'); return; }
     if (!pinPattern.test(otp)) { setError('Enter the six-digit OTP from the API server terminal.'); return; }
     if (!pinPattern.test(newMpin)) { setError('Choose a new mPIN with exactly six digits.'); return; }
     if (newMpin !== confirmMpin) { setError('The new mPIN entries do not match.'); return; }
@@ -124,91 +115,53 @@ export function LoginPage() {
     }
   };
 
-  const useDifferentUser = () => {
-    setDifferentUser(true);
-    setPhone('');
-    setMpin('');
-    setOtpSent(false);
-    setOtp(''); setNewMpin(''); setConfirmMpin('');
-    setError('');
-    setNotice('');
-    setForgotNotice('');
-  };
-  const useRememberedUser = () => {
-    if (!rememberedAccount) return;
-    setDifferentUser(false);
-    setPhone(rememberedAccount.phone);
-    setMpin('');
-    setOtpSent(false);
-    setOtp(''); setNewMpin(''); setConfirmMpin('');
-    setMode('LOGIN');
-    setError('');
-    setNotice('');
-  };
-
   return (
     <div className="relative min-h-dvh overflow-hidden bg-[linear-gradient(180deg,#ddf8fb_0%,#e8f9ff_38%,#ffffff_100%)]">
       <main className="mx-auto flex min-h-dvh w-full max-w-[620px] flex-col px-5 pb-8 pt-7 sm:px-9 sm:pt-9">
         <header className="flex justify-center"><AuthBrand /></header>
 
-        <section className="mt-12 flex-1 sm:mt-[clamp(3rem,10vh,6rem)]" aria-label="Phone and mPIN sign in">
+        <section className="mt-12 flex-1 sm:mt-[clamp(3rem,10vh,6rem)]" aria-label="mPIN sign in">
           <div className="text-center">
             <h1 className="text-[27px] font-extrabold tracking-tight text-[#354052] sm:text-[30px]">
               {mode === 'LOGIN' ? 'Login using mPIN' : 'Reset your mPIN'}
             </h1>
             {mode === 'LOGIN' ? (
               <p className="mt-7 text-lg font-light tracking-wide text-slate-600 sm:text-xl">
-                {rememberedAccount && !differentUser ? `Welcome ${rememberedAccount.name}!` : 'Sign in with your mobile number'}
+                {hasRememberedAccount && rememberedAccount ? `Welcome ${rememberedAccount.name.toLocaleUpperCase()}!` : 'Register first to set up mPIN sign-in.'}
               </p>
             ) : (
-              <p className="mt-5 text-sm leading-relaxed text-slate-600">Verify your mobile number with a demo OTP, then choose a new six-digit mPIN.</p>
+              <p className="mt-5 text-sm leading-relaxed text-slate-600">Verify the mobile number saved with this account using a demo OTP, then choose a new six-digit mPIN.</p>
             )}
           </div>
 
           {mode === 'LOGIN' ? (
             <form onSubmit={submitLogin} className="mt-8 space-y-6" noValidate>
-              {differentUser && (
-                <label className="mx-auto block max-w-[520px] text-left text-sm font-semibold text-slate-700">
-                  Mobile number
-                  <input
-                    aria-label="Mobile number"
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="tel-national"
-                    maxLength={10}
-                    value={phone}
-                    onChange={(event) => changePhone(event.target.value)}
-                    placeholder="10-digit mobile number"
-                    className="mt-2 h-12 w-full rounded-2xl border border-[#b7dfe8] bg-white px-4 text-base text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-                  />
-                </label>
-              )}
               <div>
                 <label htmlFor="login-mpin" className="mb-5 block text-center text-lg font-light tracking-wide text-slate-600 sm:text-xl">Enter mPIN below</label>
                 <PinSlots id="login-mpin" label="Six-digit mPIN" value={mpin} onChange={setMpin} disabled={loading} />
               </div>
-              <div className="flex items-center justify-between gap-4 text-[15px] font-extrabold text-[#172b59] sm:text-base">
-                <button type="button" className="rounded-lg py-2 text-left hover:text-brand-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200" onClick={() => setForgotNotice('Password recovery is not configured for this demo. Use Reset mPIN to verify your phone and choose a new sign-in code.')}>
-                  Forgot Password?
-                </button>
-                <button type="button" className="rounded-lg py-2 text-right hover:text-brand-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200" onClick={() => { setMode('RESET'); setError(''); setNotice(''); setForgotNotice(''); setOtpSent(false); }}>
-                  Reset mPIN?
-                </button>
-              </div>
+              {hasRememberedAccount && (
+                <div className="flex items-center justify-between gap-4 text-[15px] font-extrabold text-[#172b59] sm:text-base">
+                  <button type="button" className="rounded-lg py-2 text-left hover:text-brand-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200" onClick={() => setForgotNotice('Password recovery is not configured for this demo. Use Reset mPIN to verify the mobile number saved with your account.')}>
+                    Forgot Password?
+                  </button>
+                  <button type="button" className="rounded-lg py-2 text-right hover:text-brand-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200" onClick={() => { setMode('RESET'); setError(''); setNotice(''); setForgotNotice(''); setOtpSent(false); }}>
+                    Reset mPIN?
+                  </button>
+                </div>
+              )}
+              {!hasRememberedAccount && <Alert tone="info">This browser has no saved account. Register with your phone, or return to the browser where your account was registered.</Alert>}
               {forgotNotice && <Alert tone="info">{forgotNotice}</Alert>}
               {error && <Alert tone="error">{error}</Alert>}
               {notice && <Alert tone="success">{notice}</Alert>}
-              <Button type="submit" block size="lg" loading={loading} disabled={!pinPattern.test(mpin) || (differentUser && !phonePattern.test(phone))}>
+              <Button type="submit" block size="lg" loading={loading} disabled={!hasRememberedAccount || !pinPattern.test(mpin)}>
                 Sign in securely
               </Button>
             </form>
           ) : (
             <form onSubmit={submitReset} className="mt-7 space-y-5" noValidate>
-              <label className="block text-sm font-semibold text-slate-700">
-                Mobile number
-                <input aria-label="Mobile number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} value={phone} onChange={(event) => changePhone(event.target.value)} placeholder="10-digit mobile number" className="mt-2 h-12 w-full rounded-2xl border border-[#b7dfe8] bg-white px-4 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-sky-400 focus:ring-4 focus:ring-sky-100" />
-              </label>
-              <Button type="button" variant="secondary" block onClick={() => void sendResetOtp()} loading={loading} disabled={!phonePattern.test(phone)}>
+              <p className="text-sm leading-relaxed text-slate-600">A verification code will be sent to the mobile number saved with your account.</p>
+              <Button type="button" variant="secondary" block onClick={() => void sendResetOtp()} loading={loading} disabled={!hasRememberedAccount || !phonePattern.test(phone)}>
                 {otpSent ? 'Resend demo OTP' : 'Send demo OTP'}
               </Button>
               {otpSent && <>
@@ -255,11 +208,6 @@ export function LoginPage() {
           </section>
 
           <div className="mt-12 space-y-4 text-center sm:mt-14">
-            {rememberedAccount && (
-              <button type="button" onClick={differentUser ? useRememberedUser : useDifferentUser} className="min-h-12 rounded-xl px-5 text-lg font-extrabold text-[#172b59] hover:bg-white/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200">
-                {differentUser ? `Back to ${rememberedAccount.name}` : 'Different User?'}
-              </button>
-            )}
             <p className="text-sm text-slate-600">
               New to RailOne? <Link to={`/register${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-extrabold text-brand-700 hover:underline">Register with phone</Link>
             </p>
