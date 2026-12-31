@@ -156,7 +156,7 @@ export function ProfileScreen() {
               <View style={{ width: 44, height: 44, borderRadius: 24, backgroundColor: '#E8F8EE', alignItems: 'center', justifyContent: 'center' }}><Wallet size={27} color="#2AB86F" fill="#61D78D" /></View>
               <View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: '#666B70', fontSize: 13 }}>R-Wallet</Text><Text style={{ color: '#087B59', fontSize: 21, fontWeight: '900' }}>{walletLabel}</Text></View>
               <Pressable accessibilityRole="button" accessibilityLabel="Refresh wallet balance" onPress={() => void refresh()} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 20 }}><RefreshCw size={23} color="#1171B8" /></Pressable>
-              <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Wallet')} style={{ height: 42, minWidth: 76, paddingHorizontal: 18, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0867F5' }}><Text style={{ color: 'white', fontSize: 14, fontWeight: '700' }}>Add</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => navigation.navigate('WalletTopup')} style={{ height: 42, minWidth: 76, paddingHorizontal: 18, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0867F5' }}><Text style={{ color: 'white', fontSize: 14, fontWeight: '700' }}>Add</Text></Pressable>
             </View>
           </View>
 

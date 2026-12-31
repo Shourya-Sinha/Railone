@@ -16,6 +16,7 @@ import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { HelpScreen } from './src/screens/HelpScreen';
 import { WalletScreen } from './src/screens/WalletScreen';
+import { WalletTopupScreen } from './src/screens/WalletTopupScreen';
 import { ReservedScreen } from './src/screens/ReservedScreen';
 import { AdminBookingsScreen, AdminHealthScreen, AdminLogsScreen, AdminOverviewScreen, AdminStationsScreen, AdminTransactionsScreen, AdminUsersScreen } from './src/screens/AdminScreens';
 import { CheckoutScreen, HistoryScreen, PnrScreen, PlatformScreen, RunningStatusScreen, TicketScreen, TicketsScreen, UnreservedJourneyScreen } from './src/screens/BookingScreens';
@@ -139,6 +140,7 @@ function RootNavigator() {
         <Stack.Screen name="Pnr" component={PnrScreen} />
         <Stack.Screen name="RunningStatus" component={RunningStatusScreen} />
         <Stack.Screen name="Wallet" component={WalletScreen} />
+        <Stack.Screen name="WalletTopup" component={WalletTopupScreen} options={{ headerShown: false, presentation: 'transparentModal', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="Help" component={HelpScreen} />

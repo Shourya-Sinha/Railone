@@ -201,6 +201,7 @@ export type RootStackParamList = {
   Pnr: undefined;
   RunningStatus: { train?: string; from?: string; to?: string } | undefined;
   Wallet: undefined;
+  WalletTopup: undefined;
   Profile: undefined;
   Notifications: undefined;
   Help: undefined;
