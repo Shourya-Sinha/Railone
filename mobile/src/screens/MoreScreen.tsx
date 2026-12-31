@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, type ComponentType } from 'react';
+import React, { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Alert, Animated, Modal, Pressable, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import {
   BookOpen, Headset, Info, LogOut, Share2, Star, ThumbsUp, Ticket, Wallet,
@@ -7,6 +7,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../AuthContext';
+import { WalletTopupScreen } from './WalletTopupScreen';
 import type { RootStackParamList } from '../types';
 
 const PURPLE = '#9284E8';
@@ -34,6 +35,7 @@ export function MoreScreen({ visible = false, onClose = () => undefined, onToggl
   const { user, logout } = useAuth();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const [topupVisible, setTopupVisible] = useState(false);
   const panelWidth = Math.min(width * 0.78, 460);
   const slideX = useRef(new Animated.Value(panelWidth)).current;
 
@@ -77,13 +79,14 @@ export function MoreScreen({ visible = false, onClose = () => undefined, onToggl
     void Share.share({ message: 'RailwayOne Pro is a railway booking prototype. All journeys, fares, tickets and payments are simulated.' }).catch(() => undefined);
   };
 
-  const openWallet = () => closeDrawer(() => navigation.navigate('Wallet'));
+  const closeTopup = useCallback(() => setTopupVisible(false), []);
+  const openWallet = () => setTopupVisible(true);
   const signOut = () => closeDrawer(() => { void logout(); });
   const amountPaise = user?.walletBalancePaise ?? 0;
   const formattedWalletBalance = `₹ ${(amountPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
-    <Modal transparent visible={visible} animationType="none" statusBarTranslucent onRequestClose={() => closeDrawer()}>
+    <Modal transparent visible={visible} animationType="none" statusBarTranslucent onRequestClose={() => topupVisible ? closeTopup() : closeDrawer()}>
       <View style={{ flex: 1, justifyContent: 'flex-start', backgroundColor: 'transparent' }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={() => closeDrawer()} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.52)' }} />
         <Animated.View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: panelWidth, overflow: 'hidden', borderTopLeftRadius: 28, borderBottomLeftRadius: 28, backgroundColor: 'white', elevation: 22, zIndex: 10, transform: [{ translateX: slideX }] }}>
@@ -119,6 +122,7 @@ export function MoreScreen({ visible = false, onClose = () => undefined, onToggl
             </View>
           </ScrollView>
         </Animated.View>
+        {topupVisible ? <WalletTopupScreen onClose={closeTopup} /> : null}
       </View>
     </Modal>
   );
