@@ -62,37 +62,33 @@ function tapTextButton(renderer: ReactTestRenderer.ReactTestRenderer, label: str
   ReactTestRenderer.act(() => button.props.onPress());
 }
 
-describe('native mPIN account selection', () => {
+describe('native mPIN sign-in', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedUseAuth.mockReturnValue(makeAuthValue(rememberedAccount) as unknown as ReturnType<typeof useAuth>);
   });
 
-  it('keeps the mobile field off the returning-user login screen and opens it only from Different User?', async () => {
+  it('keeps phone entry out of returning-user sign-in and mPIN reset', async () => {
     const renderer = await renderLogin();
 
     expect(phoneFields(renderer)).toHaveLength(0);
     expect(renderer.root.findAllByType(TextInput).some((field) => field.props.accessibilityLabel === 'Six-digit mPIN')).toBe(true);
-    expect(renderer.root.findAllByType(Text).some((text) => text.props.children === 'Different User?')).toBe(true);
+    expect(renderer.root.findAllByType(Text).some((text) => text.props.children === 'Different User?')).toBe(false);
     expect(renderer.root.findAllByType(Text).some((text) => text.props.children === 'DEMO PROTOTYPE')).toBe(false);
 
-    tapTextButton(renderer, 'Different User?');
-    expect(phoneFields(renderer)).toHaveLength(1);
+    tapTextButton(renderer, 'Reset mPIN?');
+    expect(phoneFields(renderer)).toHaveLength(0);
     expect(renderer.root.findAllByType(TextInput).some((field) => field.props.accessibilityLabel === 'Six-digit mPIN')).toBe(false);
-
-    const phone = phoneFields(renderer)[0];
-    ReactTestRenderer.act(() => phone.props.onChangeText('9876543210'));
-    expect(renderer.root.findAllByType(TextInput).some((field) => field.props.accessibilityLabel === 'Six-digit mPIN')).toBe(true);
+    expect(renderer.root.findAllByType(Text).some((text) => text.props.children === 'A verification code will be sent to the mobile number saved with your account.')).toBe(true);
   });
 
-  it('requires a first-use account-selection step when no account is remembered', async () => {
+  it('shows no login phone field when no account is remembered and directs the user to registration', async () => {
     mockedUseAuth.mockReturnValue(makeAuthValue(null) as unknown as ReturnType<typeof useAuth>);
     const renderer = await renderLogin();
 
     expect(phoneFields(renderer)).toHaveLength(0);
     expect(renderer.root.findAllByType(TextInput).some((field) => field.props.accessibilityLabel === 'Six-digit mPIN')).toBe(false);
-    tapTextButton(renderer, 'Sign in with phone number');
-    expect(phoneFields(renderer)).toHaveLength(1);
+    expect(renderer.root.findAllByType(Text).some((text) => text.props.children === 'New here? Register with phone')).toBe(true);
   });
 
   it('keeps mobile-number entry in registration', async () => {
