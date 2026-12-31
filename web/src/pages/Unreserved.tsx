@@ -2,21 +2,19 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowDownUp, ArrowRight, Check, Info, TrainFront, Users } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, Check, Info, Users, X } from 'lucide-react';
 import { api, ApiError, isTemporaryApiFailure } from '@/lib/api';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
-import { addDays, istToday } from '@/lib/date';
+import { istToday } from '@/lib/date';
 import { fmtDay, inr, TRAIN_TYPE_LABEL } from '@/lib/format';
-import { addRecentJourney } from '@/lib/recent';
+import { addRecentJourney, getRecentJourneys, type RecentJourney } from '@/lib/recent';
 import { MAX_PASSENGERS, validateJourney, validatePassengers } from '@/lib/validation';
 import type { Booking, FareQuote, Station, TrainType } from '@/lib/types';
-import { PageHeader } from '@/components/PageHeader';
 import { StationField } from '@/components/StationPicker';
 import { FareBreakdown } from '@/components/FareBreakdown';
 import { BkgRouteReference } from '@/components/BkgRouteReference';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Segmented';
 import { Counter } from '@/components/ui/Counter';
 import { Checkbox } from '@/components/ui/Field';
 import { Alert, Skeleton } from '@/components/ui/feedback';
@@ -95,11 +93,15 @@ export default function UnreservedPage() {
   const [to, setTo] = useState<Station | null>(null);
   const [date, setDate] = useState(today);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [recentJourneys, setRecentJourneys] = useState<RecentJourney[]>([]);
+  const [boardingMode, setBoardingMode] = useState<'outside' | 'at-station'>('outside');
   const [trainType, setTrainType] = useState<TrainType>('ORDINARY');
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
   const [agree, setAgree] = useState(false);
   const [agreeErr, setAgreeErr] = useState('');
+
+  useEffect(() => { setRecentJourneys(getRecentJourneys()); }, []);
 
   // Prefill from the home quick-search or a recent journey link.
   const qFrom = params.get('from');
@@ -142,7 +144,20 @@ export default function UnreservedPage() {
     setErrors(journeyErrors as Record<string, string>);
     if (Object.keys(journeyErrors).length) return;
     addRecentJourney({ from: from!, to: to! });
+    setRecentJourneys(getRecentJourneys());
     setStep('passengers');
+  };
+
+  const checkUpcomingTrains = () => {
+    const query = from && to ? `?from=${encodeURIComponent(from.code)}&to=${encodeURIComponent(to.code)}&date=${encodeURIComponent(date)}` : '';
+    nav(`/reserved${query}`);
+  };
+
+  const selectRecentJourney = (journey: RecentJourney) => {
+    setFrom(journey.from);
+    setTo(journey.to);
+    setDate(today);
+    setErrors({});
   };
 
   const confirm = () => {
@@ -153,41 +168,80 @@ export default function UnreservedPage() {
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [step]);
 
   return (
-    <div>
-      <PageHeader title="Unreserved E-Ticket" subtitle="General journey · demo booking" appearance="brand" />
-      <Stepper step={step} onJump={setStep} />
+    <div className="-mx-4 min-h-dvh bg-[#f5f5f5] md:-mx-8">
+      <header className="no-print sticky top-0 z-20 flex h-[80px] items-center justify-center bg-white px-4">
+        <h1 className="truncate text-center text-[18px] font-extrabold tracking-tight text-[#142c5d]">Unreserved E-Ticket</h1>
+        <button type="button" onClick={() => nav('/')} aria-label="Close Unreserved E-Ticket" className="absolute right-4 flex size-10 items-center justify-center rounded-full border-2 border-[#d6edf2] text-[#1267b7] transition hover:bg-sky-50">
+          <X className="size-5" />
+        </button>
+      </header>
 
-      {step === 'journey' && (
-        <div className="space-y-4">
-          {prefill.isError && <Alert tone="warning">One of the stations in the link is not in our sample dataset. Please choose again.</Alert>}
-          <Card className="p-4 md:p-6">
-            <div className="mb-4 flex gap-1 rounded-2xl bg-slate-100 p-1" aria-label="Ticket mode">
-              <span className="flex-1 rounded-xl bg-white px-3 py-2 text-center text-sm font-bold text-brand-700 shadow-sm">Normal journey</span>
-              <span className="flex-1 rounded-xl px-3 py-2 text-center text-sm font-medium text-slate-400" aria-label="Season ticket not available in this demo">Season · unavailable</span>
-            </div>
-            <div className="relative rounded-2xl border border-slate-200">
-              <div className="px-3 py-1"><StationField id="from" label="From" value={from} onChange={(s) => { setFrom(s); setErrors({}); }} error={errors.from} excludeCode={to?.code} /></div>
-              <div className="mx-3 border-t border-dashed border-slate-200" />
-              <div className="px-3 py-1"><StationField id="to" label="To" value={to} onChange={(s) => { setTo(s); setErrors({}); }} error={errors.to} excludeCode={from?.code} /></div>
-              <button type="button" onClick={() => { setFrom(to); setTo(from); setErrors({}); }} aria-label="Swap stations" className="absolute right-4 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-700 shadow-md transition hover:bg-brand-50">
-                <ArrowDownUp className="size-5" />
-              </button>
-            </div>
-            <fieldset className="mt-5">
-              <legend className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Journey date</legend>
-              <div className="flex gap-2">
-                <Chip active={date === today} onClick={() => setDate(today)}>Today · {fmtDay(today)}</Chip>
-                <Chip active={date === addDays(today, 1)} onClick={() => setDate(addDays(today, 1))}>Tomorrow</Chip>
+      <div className="mx-auto max-w-[592px] px-4 pb-10 pt-4">
+        {step !== 'journey' && <Stepper step={step} onJump={setStep} />}
+
+        {step === 'journey' && (
+          <div>
+            {prefill.isError && <Alert tone="warning">One of the stations in the link is not in our sample dataset. Please choose again.</Alert>}
+            <div className="flex min-h-[462px] flex-col justify-between rounded-[32px] border border-[#dedede] bg-white p-4">
+              <div>
+                <div className="grid h-12 grid-cols-2 gap-1 rounded-[14px] bg-[#ededed] p-1" aria-label="Ticket mode">
+                  <span className="flex items-center justify-center rounded-[11px] bg-white text-[14px] font-bold text-[#246aa9] shadow-sm">Normal</span>
+                  <span className="flex items-center justify-center rounded-[11px] text-[14px] font-semibold text-[#303236]" aria-label="Season ticket not available in this demo">Season</span>
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  {([
+                    { key: 'outside', label: 'Outside Station' },
+                    { key: 'at-station', label: 'At Station' },
+                  ] as const).map(({ key, label }) => {
+                    const active = boardingMode === key;
+                    return (
+                      <button key={key} type="button" aria-pressed={active} onClick={() => setBoardingMode(key)} className={clsx('flex h-11 items-center justify-center gap-2 rounded-full border px-2 text-[12px] font-medium transition', active ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#d2d2d2] bg-white text-[#82858a]')}>
+                        <span className="truncate">{label}</span><Info className={clsx('size-4 shrink-0', active ? 'text-white/90' : 'text-[#c5c8cb')} aria-hidden />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative mt-6">
+                  <div className="border-b border-[#e2e3e5] pr-14">
+                    <StationField id="from" label="From" value={from} placeholder="Source" appearance="unreserved" onChange={(s) => { setFrom(s); setErrors({}); }} error={errors.from} excludeCode={to?.code} />
+                  </div>
+                  <div className="pr-14">
+                    <StationField id="to" label="To" value={to} placeholder="Destination" appearance="unreserved" onChange={(s) => { setTo(s); setErrors({}); }} error={errors.to} excludeCode={from?.code} />
+                  </div>
+                  <button type="button" onClick={() => { setFrom(to); setTo(from); setErrors({}); }} aria-label="Swap stations" className="absolute right-0 top-1/2 flex size-14 -translate-y-1/2 items-center justify-center rounded-full bg-[#c7defa] text-[#1265b6] transition hover:bg-[#b6d4f8]">
+                    <ArrowDownUp className="size-6" />
+                  </button>
+                </div>
               </div>
-              {errors.date && <p role="alert" className="mt-1.5 text-sm text-red-600">{errors.date}</p>}
-            </fieldset>
-            <Button size="lg" variant="primary" block className="mt-6" onClick={goPassengers} icon={<TrainFront className="size-5" />}>Proceed to book</Button>
-          </Card>
-          <Alert tone="info" title="No individual train is selected">
-            This demo estimates a fare category only; it does not select a specific service or reserve a seat. Choose Ordinary, Mail/Express or Superfast on the next step.
-          </Alert>
-        </div>
-      )}
+
+              <div className="mt-8 grid gap-2.5">
+                <button type="button" onClick={goPassengers} className="flex h-[50px] w-full items-center justify-center rounded-full bg-[#0867f5] text-[15px] font-medium tracking-wide text-white transition hover:bg-blue-700">
+                  Proceed To Book
+                </button>
+                <button type="button" onClick={checkUpcomingTrains} className="flex h-[50px] w-full items-center justify-center rounded-full border border-[#176bb0] bg-white text-[15px] font-medium tracking-wide text-[#286ca8] transition hover:bg-blue-50">
+                  Check Upcoming Trains
+                </button>
+              </div>
+            </div>
+
+            <section className="mt-10" aria-labelledby="recent-searches">
+              <h2 id="recent-searches" className="mb-3 text-[16px] font-extrabold text-[#142c5d]">Recent Searches</h2>
+              {recentJourneys.length > 0 && (
+                <div className="flex gap-3 overflow-x-auto pb-1">
+                  {recentJourneys.map((journey) => (
+                    <button key={`${journey.from.code}-${journey.to.code}`} type="button" onClick={() => selectRecentJourney(journey)} aria-label={`Use recent route ${journey.from.name} to ${journey.to.name}`} className="flex h-[94px] w-[160px] shrink-0 flex-col items-center justify-between rounded-xl bg-[#dceaff] px-3 py-2.5 text-center text-[11px] tracking-wide text-[#263c5c] transition hover:bg-[#d1e3ff]">
+                      <span className="max-w-full truncate">{journey.from.name.toLocaleUpperCase()}, {journey.from.code}</span>
+                      <ArrowDownUp className="size-4 text-[#4a8ac8]" aria-hidden />
+                      <span className="max-w-full truncate">{journey.to.name.toLocaleUpperCase()}, {journey.to.code}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
 
       {step === 'passengers' && from && to && (
         <div className="space-y-4">
@@ -268,6 +322,7 @@ export default function UnreservedPage() {
       {step === 'review' && (!from || !to || (!quote.data && !quoteUnavailable)) && (
         <Card className="p-4"><p className="text-sm font-semibold text-slate-700">Journey details are missing. Return to the journey step to choose a route.</p><Button className="mt-3" onClick={() => setStep('journey')}>Edit journey</Button></Card>
       )}
+      </div>
     </div>
   );
 }

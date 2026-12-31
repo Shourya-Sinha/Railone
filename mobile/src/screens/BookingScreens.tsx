@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArrowDownUp, Info, TrainFront, X } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -16,6 +19,40 @@ import { AppButton, COLORS, Counter, Field, formatDate, formatDateTime, Loading,
 export const PROTOTYPE_NOTICE = 'Prototype only: this is a simulated booking preview, not an official ticket. No real payment is processed. Not valid for travel or entry to any railway premises.';
 const BKG_DESTINATIONS = new Set(['PNC', 'RJPB', 'PNBE', 'DNR', 'FUT', 'BKP']);
 const TRAIN_LABEL: Record<TrainType, string> = { ORDINARY: 'Ordinary', EXPRESS: 'Mail / Express', SUPERFAST: 'Superfast' };
+const RECENT_JOURNEYS_KEY = 'rw1.recentJourneys';
+type RecentJourney = { from: Station; to: Station };
+
+function isStationSummary(value: unknown): value is Station {
+  if (!value || typeof value !== 'object') return false;
+  const station = value as Partial<Station>;
+  return typeof station.code === 'string' && typeof station.name === 'string' && typeof station.city === 'string';
+}
+
+function isRecentJourney(value: unknown): value is RecentJourney {
+  if (!value || typeof value !== 'object') return false;
+  const journey = value as Partial<RecentJourney>;
+  return isStationSummary(journey.from) && isStationSummary(journey.to);
+}
+
+async function readRecentJourneys(): Promise<RecentJourney[]> {
+  try {
+    const parsed: unknown = JSON.parse((await AsyncStorage.getItem(RECENT_JOURNEYS_KEY)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter(isRecentJourney).slice(0, 4) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function rememberRecentJourney(journey: RecentJourney): Promise<RecentJourney[]> {
+  const summary = (station: Station): Station => ({ code: station.code, name: station.name, city: station.city, ...(station.state ? { state: station.state } : {}) });
+  const current = await readRecentJourneys();
+  const next = [
+    { from: summary(journey.from), to: summary(journey.to) },
+    ...current.filter((entry) => entry.from.code !== journey.from.code || entry.to.code !== journey.to.code),
+  ].slice(0, 4);
+  await AsyncStorage.setItem(RECENT_JOURNEYS_KEY, JSON.stringify(next)).catch(() => undefined);
+  return next;
+}
 
 function useToday() {
   const now = new Date();
@@ -67,12 +104,16 @@ export function StationPicker({
   selected,
   onSelect,
   omit,
+  variant = 'default',
+  placeholder,
 }: {
   label: string;
   stations: Station[];
   selected: Station | null;
   onSelect: (station: Station) => void;
   omit?: string;
+  variant?: 'default' | 'journey';
+  placeholder?: string;
 }) {
   const [visible, setVisible] = useState(false);
   const [query, setQuery] = useState('');
@@ -106,10 +147,25 @@ export function StationPicker({
   const filtered = choices.filter((station) => station.code !== omit);
   return (
     <>
-      <Pressable accessibilityRole="button" onPress={() => { setQuery(''); setVisible(true); }} style={{ borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 12, backgroundColor: 'white', minHeight: 66, justifyContent: 'center' }}>
-        <Text style={styles.label}>{label}</Text>
-        <Text style={{ color: selected ? COLORS.ink : '#94A3B8', fontWeight: '800', fontSize: 15, marginTop: 4 }}>{selected ? `${selected.name} (${selected.code})` : 'Choose station'}</Text>
-        {selected ? <Text style={styles.muted}>{selected.city}{selected.state ? `, ${selected.state}` : ''}</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${selected ? `${selected.name} (${selected.code})` : placeholder ?? 'Choose station'}`}
+        onPress={() => { setQuery(''); setVisible(true); }}
+        style={variant === 'journey'
+          ? { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7 }
+          : { borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 12, backgroundColor: 'white', minHeight: 66, justifyContent: 'center' }}
+      >
+        {variant === 'journey' ? <>
+          <TrainFront size={25} color="#777A7E" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: '#579EAA', fontSize: 15, lineHeight: 20 }}>{label}</Text>
+            <Text numberOfLines={1} style={{ color: selected ? '#41505F' : '#C7CCD1', fontSize: 15, lineHeight: 20, letterSpacing: 0.4 }}>{selected ? `${selected.name.toLocaleUpperCase()}, ${selected.code}` : placeholder ?? (label === 'From' ? 'Source' : 'Destination')}</Text>
+          </View>
+        </> : <>
+          <Text style={styles.label}>{label}</Text>
+          <Text style={{ color: selected ? COLORS.ink : '#94A3B8', fontWeight: '800', fontSize: 15, marginTop: 4 }}>{selected ? `${selected.name} (${selected.code})` : 'Choose station'}</Text>
+          {selected ? <Text style={styles.muted}>{selected.city}{selected.state ? `, ${selected.state}` : ''}</Text> : null}
+        </>}
       </Pressable>
       <Modal visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}>
         <Page>
@@ -166,7 +222,7 @@ function StepBar({ step }: { step: 'journey' | 'passengers' | 'review' }) {
   );
 }
 
-export function JourneyScreen() {
+export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
   const { online, onlineAuthenticated, submit } = useOfflineSync();
@@ -185,11 +241,19 @@ export function JourneyScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [boardingMode, setBoardingMode] = useState<'outside' | 'at-station'>('outside');
+  const [recentJourneys, setRecentJourneys] = useState<RecentJourney[]>([]);
 
   useEffect(() => {
+    if (focused) return;
     if (stations.length && !from) setFrom(stations.find((station) => station.code === 'BKG') ?? stations[0] ?? null);
     if (stations.length && !to) setTo(stations.find((station) => station.code === 'BXR') ?? stations[1] ?? null);
-  }, [stations, from, to]);
+  }, [focused, stations, from, to]);
+  useEffect(() => {
+    let alive = true;
+    void readRecentJourneys().then((journeys) => { if (alive) setRecentJourneys(journeys); });
+    return () => { alive = false; };
+  }, []);
   useEffect(() => {
     setTrainType(user?.preferences.defaultTrainType ?? 'EXPRESS');
     setFare(null);
@@ -242,11 +306,116 @@ export function JourneyScreen() {
   };
 
   const changed = (update: () => void) => { update(); setFare(null); setQuoteUnavailable(false); setAgree(false); setError(''); setInfo(''); };
+  const proceedToBooking = async () => {
+    const issue = validateJourney();
+    setError(issue);
+    if (issue || !from || !to) return;
+    setRecentJourneys(await rememberRecentJourney({ from, to }));
+    setStep('passengers');
+  };
+  const checkUpcomingTrains = () => {
+    navigation.navigate('Reserved', from && to ? { from: from.code, to: to.code, date } : undefined);
+  };
+  const closeFocusedScreen = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.navigate('MainTabs', { screen: 'Home' });
+  };
+  const selectRecentJourney = (journey: RecentJourney) => {
+    changed(() => { setFrom(journey.from); setTo(journey.to); setDate(today); });
+  };
+
+  if (focused && step === 'journey') {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#F5F5F5' }}>
+        <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: 'white' }}>
+          <View style={{ height: 72, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 56 }}>
+            <Text numberOfLines={1} style={{ color: '#142C5D', fontSize: 19, fontWeight: '900', letterSpacing: 0.1 }}>Unreserved E-Ticket</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close Unreserved E-Ticket" onPress={closeFocusedScreen} style={{ position: 'absolute', right: 14, width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: '#D6EDF2', alignItems: 'center', justifyContent: 'center' }}>
+              <X size={20} color="#1267B7" />
+            </Pressable>
+          </View>
+        </SafeAreaView>
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 16, paddingBottom: 24 }}>
+          {stationError ? <Notice tone="error">{stationError}</Notice> : null}
+          <View style={{ minHeight: 462, borderWidth: 1, borderColor: '#DEDEDE', borderRadius: 32, backgroundColor: 'white', padding: 16, justifyContent: 'space-between' }}>
+            <View>
+              <View accessibilityLabel="Ticket mode" style={{ height: 48, flexDirection: 'row', gap: 4, borderRadius: 14, backgroundColor: '#EDEDED', padding: 4 }}>
+                <View accessibilityRole="tab" accessibilityState={{ selected: true }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: 'white' }}>
+                  <Text style={{ color: '#246AA9', fontSize: 14, fontWeight: '800' }}>Normal</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Season ticket, unavailable in this demo" onPress={() => Alert.alert('Season ticket', 'Season tickets are not available in this demo.')} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11 }}>
+                  <Text style={{ color: '#303236', fontSize: 14, fontWeight: '700' }}>Season</Text>
+                </Pressable>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 20 }}>
+                {([
+                  { key: 'outside', label: 'Outside Station' },
+                  { key: 'at-station', label: 'At Station' },
+                ] as const).map(({ key, label }) => {
+                  const active = boardingMode === key;
+                  return (
+                    <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => setBoardingMode(key)} style={{ height: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderColor: active ? '#0867F5' : '#D2D2D2', borderRadius: 24, backgroundColor: active ? '#0867F5' : 'white', paddingHorizontal: 7 }}>
+                      <Text numberOfLines={1} style={{ color: active ? 'white' : '#82858A', fontSize: 12, fontWeight: '600' }}>{label}</Text>
+                      <Info size={16} color={active ? 'rgba(255,255,255,0.9)' : '#C5C8CB'} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={{ position: 'relative', marginTop: 24, paddingRight: 48 }}>
+                <View style={{ borderBottomWidth: 1, borderBottomColor: '#E2E3E5' }}>
+                  <StationPicker label="From" placeholder="Source" variant="journey" stations={stations} selected={from} onSelect={(value) => changed(() => setFrom(value))} omit={to?.code} />
+                </View>
+                <StationPicker label="To" placeholder="Destination" variant="journey" stations={stations} selected={to} onSelect={(value) => changed(() => setTo(value))} omit={from?.code} />
+                <Pressable accessibilityRole="button" accessibilityLabel="Swap stations" onPress={() => changed(() => { setFrom(to); setTo(from); })} style={{ position: 'absolute', right: 0, top: '50%', marginTop: -21, width: 42, height: 42, borderRadius: 21, backgroundColor: '#C7DEFA', alignItems: 'center', justifyContent: 'center' }}>
+                  <ArrowDownUp size={22} color="#1265B6" />
+                </Pressable>
+              </View>
+              {error ? <Text accessibilityRole="alert" style={{ color: '#B42318', fontSize: 12, marginTop: 4 }}>{error}</Text> : null}
+            </View>
+
+            <View style={{ marginTop: 30, gap: 10 }}>
+              <Pressable accessibilityRole="button" onPress={() => void proceedToBooking()} style={{ height: 50, borderRadius: 26, backgroundColor: '#0867F5', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: 'white', fontSize: 15, fontWeight: '600', letterSpacing: 0.4 }}>Proceed To Book</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={checkUpcomingTrains} style={{ height: 50, borderRadius: 26, borderWidth: 1, borderColor: '#176BB0', backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#286CA8', fontSize: 15, fontWeight: '600', letterSpacing: 0.3 }}>Check Upcoming Trains</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={{ marginTop: 40, gap: 12 }}>
+            <Text style={{ color: '#142C5D', fontSize: 16, fontWeight: '900' }}>Recent Searches</Text>
+            {recentJourneys.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingBottom: 2 }}>
+                {recentJourneys.map((journey) => (
+                  <Pressable key={`${journey.from.code}-${journey.to.code}`} accessibilityRole="button" accessibilityLabel={`Use recent route ${journey.from.name} to ${journey.to.name}`} onPress={() => selectRecentJourney(journey)} style={{ width: 160, height: 94, borderRadius: 12, backgroundColor: '#DCEAFF', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 9 }}>
+                    <Text numberOfLines={1} style={{ maxWidth: '100%', color: '#263C5C', fontSize: 11, letterSpacing: 0.4 }}>{journey.from.name.toLocaleUpperCase()}, {journey.from.code}</Text>
+                    <ArrowDownUp size={16} color="#4A8AC8" />
+                    <Text numberOfLines={1} style={{ maxWidth: '100%', color: '#263C5C', fontSize: 11, letterSpacing: 0.4 }}>{journey.to.name.toLocaleUpperCase()}, {journey.to.code}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
+          </View>
+        </ScrollView>
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={{ backgroundColor: '#F5F5F5' }} />
+      </View>
+    );
+  }
 
   return (
     <Page refreshing={busy}>
-      <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Unreserved journey</Text>
-      <Notice tone="warning">{PROTOTYPE_NOTICE}</Notice>
+      {focused ? (
+        <View style={{ height: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+          <Text numberOfLines={1} style={{ color: '#142C5D', fontSize: 18, fontWeight: '900' }}>Unreserved E-Ticket</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close Unreserved E-Ticket" onPress={closeFocusedScreen} style={{ position: 'absolute', right: 0, width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: '#D6EDF2', alignItems: 'center', justifyContent: 'center', backgroundColor: 'white' }}>
+            <X size={20} color="#1267B7" />
+          </Pressable>
+        </View>
+      ) : <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Unreserved journey</Text>}
+      {!focused ? <Notice tone="warning">{PROTOTYPE_NOTICE}</Notice> : null}
       <StepBar step={step} />
       {step === 'journey' ? <Panel>
         {stationError ? <Notice tone="error">{stationError}</Notice> : null}
@@ -256,7 +425,7 @@ export function JourneyScreen() {
         <Field label="Journey date" value={date} onChangeText={(value) => changed(() => setDate(value))} placeholder="YYYY-MM-DD" maxLength={10} />
         <Muted>Prototype journeys are limited to today or tomorrow. Set your device date to check the current local date.</Muted>
         {error ? <Notice tone="error">{error}</Notice> : null}
-        <AppButton title="Continue to passengers" onPress={() => { const issue = validateJourney(); setError(issue); if (!issue) setStep('passengers'); }} disabled={!from || !to} />
+        <AppButton title="Continue to passengers" onPress={() => void proceedToBooking()} disabled={!from || !to} />
       </Panel> : null}
 
       {step === 'passengers' ? <>
@@ -311,6 +480,10 @@ export function JourneyScreen() {
       </> : null}
     </Page>
   );
+}
+
+export function UnreservedJourneyScreen() {
+  return <JourneyScreen focused />;
 }
 
 export function PlatformScreen() {

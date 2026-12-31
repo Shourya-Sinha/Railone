@@ -106,7 +106,7 @@ export function HomeScreen() {
 
   const plannerActions = [
     { ...PLANNERS[0], onPress: () => navigation.navigate('Reserved') },
-    { ...PLANNERS[1], onPress: () => navigation.navigate('MainTabs', { screen: 'Journey' }) },
+    { ...PLANNERS[1], onPress: () => navigation.navigate('Unreserved') },
     { ...PLANNERS[2], onPress: () => navigation.navigate('Platform') },
   ];
 

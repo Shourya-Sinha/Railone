@@ -117,6 +117,7 @@ function OfflineQueueStatus() {
 export function AppShell() {
   const { user, unread, logout } = useAuth();
   const loc = useLocation();
+  const fullScreenUnreserved = loc.pathname === '/unreserved';
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => setMenuOpen(false), [loc.pathname]);
@@ -156,14 +157,14 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main key={loc.pathname} className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-0 animate-fade-up md:px-8 md:pb-12 md:pt-8 lg:max-w-4xl">
+        <main key={loc.pathname} className={clsx('mx-auto w-full max-w-3xl flex-1 px-4 pt-0 animate-fade-up md:px-8 md:pt-8 lg:max-w-4xl', fullScreenUnreserved ? 'pb-8 md:pb-12' : 'pb-28 md:pb-12')}>
           <OfflineQueueStatus />
           <Outlet />
         </main>
       </div>
 
-      {/* The blue four-action bar mirrors the compact, app-like mobile navigation in the references. */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0867f5] pb-safe text-white shadow-[0_-5px_22px_rgba(13,75,180,0.16)] md:hidden" aria-label="Primary">
+      {/* The focused unreserved flow uses its own close control instead of the tab bar. */}
+      {!fullScreenUnreserved && <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0867f5] pb-safe text-white shadow-[0_-5px_22px_rgba(13,75,180,0.16)] md:hidden" aria-label="Primary">
         <ul className="mx-auto flex max-w-2xl">
           {MOBILE_NAV.map(({ to, label, icon: Icon, end }) => (
             <li key={to} className="flex-1">
@@ -188,7 +189,7 @@ export function AppShell() {
             </button>
           </li>
         </ul>
-      </nav>
+      </nav>}
 
       {menuOpen && (
         <div className="no-print fixed inset-0 z-40 md:hidden">

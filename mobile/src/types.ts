@@ -191,10 +191,11 @@ export type RootStackParamList = {
   GuestPreview: undefined;
   MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
   Platform: undefined;
+  Unreserved: undefined;
   Checkout: { bookingId: string };
   Ticket: { bookingId: string };
   History: undefined;
-  Reserved: undefined;
+  Reserved: { from?: string; to?: string; date?: string } | undefined;
   Pnr: undefined;
   RunningStatus: { train?: string; from?: string; to?: string } | undefined;
   Wallet: undefined;
