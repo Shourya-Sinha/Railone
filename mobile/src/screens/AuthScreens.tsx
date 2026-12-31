@@ -68,9 +68,8 @@ function biometricName(type: string | null) {
 
 function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigation: NativeStackNavigationProp<RootStackParamList, RouteName> }) {
   const { login, loginMpin, requestPhoneOtp, resetMpin, rememberedAccount } = useAuth();
-  // Keep the returning-user screen mPIN-only. Phone entry is an explicit account-selection step.
-  const [differentUser, setDifferentUser] = useState(false);
-  const [phone, setPhone] = useState(rememberedAccount?.phone ?? '');
+  const phone = rememberedAccount?.phone ?? '';
+  const hasRememberedAccount = Boolean(phone);
   const [mpin, setMpin] = useState('');
   const [mode, setMode] = useState<'MPIN' | 'RESET' | 'PASSWORD'>('MPIN');
   const [otp, setOtp] = useState('');
@@ -90,7 +89,6 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
   const [biometryType, setBiometryType] = useState<string | null>(null);
   const [biometricStored, setBiometricStored] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
-  const hasSelectedAccount = differentUser ? PHONE_RE.test(phone) : Boolean(rememberedAccount);
 
   useEffect(() => {
     let alive = true;
@@ -103,20 +101,12 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
     return () => { alive = false; };
   }, [rememberedAccount?.phone]);
 
-  const handlePhone = (value: string) => {
-    const nextPhone = value.replace(/\D/g, '').slice(0, 10);
-    if (nextPhone !== phone) {
-      setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setNotice(''); setError('');
-    }
-    setPhone(nextPhone);
-  };
   const setLoginError = (reason: unknown, fallback: string) => setError(reason instanceof ApiError ? reason.message : messageOf(reason) || fallback);
 
   const submitMpin = async () => {
     setError(''); setNotice(''); setForgotNotice('');
-    if (!PHONE_RE.test(phone)) { setError('Enter a valid 10-digit mobile number.'); return; }
+    if (!PHONE_RE.test(phone)) { setError('No registered account is saved on this device. Register to create one.'); return; }
     if (!PIN_RE.test(mpin)) { setError('Enter all six mPIN digits.'); return; }
-    const previousPhone = rememberedAccount?.phone;
     setBusy(true);
     try {
       await loginMpin(phone, mpin);
@@ -129,9 +119,6 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
         } catch {
           setNotice('Signed in, but biometric storage could not be enabled. Use your mPIN to continue.');
         }
-      } else if (biometricStored && (!previousPhone || previousPhone !== phone)) {
-        await clearBiometricMpin();
-        setBiometricStored(false);
       }
     } catch (reason) {
       setLoginError(reason, 'Unable to sign in right now.');
@@ -148,7 +135,10 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
       const credentials = await unlockBiometricMpin();
       if (!credentials) { setNotice('No mPIN is saved in the device keychain yet. Sign in once and enable biometrics first.'); return; }
       if (rememberedAccount && credentials.phone !== rememberedAccount.phone) {
-        setNotice('The saved biometric mPIN belongs to a different phone. Choose Different User? and sign in manually.');
+        await clearBiometricMpin();
+        setBiometricStored(false);
+        setBiometricEnabled(false);
+        setNotice('Saved biometric details belonged to a different account and were removed. Sign in with this account’s mPIN to enable biometrics again.');
         return;
       }
       await loginMpin(credentials.phone, credentials.mpin);
@@ -174,7 +164,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
 
   const sendOtp = async () => {
     setError(''); setNotice('');
-    if (!PHONE_RE.test(phone)) { setError('Enter a valid 10-digit mobile number first.'); return; }
+    if (!PHONE_RE.test(phone)) { setError('No saved account is available for mPIN reset on this device.'); return; }
     setBusy(true);
     try {
       await requestPhoneOtp(phone, 'RESET_MPIN');
@@ -189,7 +179,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
 
   const submitReset = async () => {
     setError(''); setNotice('');
-    if (!PHONE_RE.test(phone)) { setError('Enter a valid 10-digit mobile number.'); return; }
+    if (!PHONE_RE.test(phone)) { setError('No saved account is available for mPIN reset on this device.'); return; }
     if (!PIN_RE.test(otp)) { setError('Enter the six-digit OTP from the API server terminal.'); return; }
     if (!PIN_RE.test(newMpin)) { setError('Choose a new mPIN with exactly six digits.'); return; }
     if (newMpin !== confirmMpin) { setError('The new mPIN entries do not match.'); return; }
@@ -207,13 +197,6 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
     } finally {
       setBusy(false);
     }
-  };
-
-  const useDifferentUser = () => {
-    setMode('MPIN'); setDifferentUser(true); setPhone(''); setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setBiometricEnabled(false); setError(''); setNotice(''); setForgotNotice('');
-  };
-  const useRememberedUser = () => {
-    setDifferentUser(false); setPhone(rememberedAccount?.phone ?? ''); setMpin(''); setOtpSent(false); setOtp(''); setNewMpin(''); setConfirmMpin(''); setMode('MPIN'); setBiometricEnabled(Boolean(rememberedAccount && biometryType && biometricStored)); setError(''); setNotice(''); setForgotNotice('');
   };
 
   const saveServer = async () => {
@@ -235,22 +218,17 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
               {mode === 'RESET' ? 'Reset your mPIN' : mode === 'PASSWORD' ? 'Email sign in' : 'Login using mPIN'}
             </Text>
             {mode === 'MPIN' ? <Text style={{ marginTop: 12, color: COLORS.muted, fontSize: 18, fontWeight: '400', letterSpacing: 0.3, textAlign: 'center' }}>
-              {rememberedAccount && !differentUser
-                ? `Welcome ${rememberedAccount.name.toLocaleUpperCase()}!`
-                : differentUser
-                  ? 'Sign in with your registered mobile number'
-                  : 'Select an account to continue'}
-            </Text> : <Muted>{mode === 'RESET' ? 'Verify your mobile number, then choose a new six-digit code.' : 'For the seeded demo administrator or existing email accounts.'}</Muted>}
+              {hasRememberedAccount ? `Welcome ${rememberedAccount?.name.toLocaleUpperCase()}!` : 'Create an account to get started'}
+            </Text> : <Muted>{mode === 'RESET' ? 'Verify your saved account, then choose a new six-digit code.' : 'For the seeded demo administrator or existing email accounts.'}</Muted>}
 
             {mode === 'MPIN' ? <>
-              {differentUser ? <Field label="Mobile number" value={phone} onChangeText={handlePhone} keyboardType="phone-pad" maxLength={10} autoComplete="tel" placeholder="10-digit mobile number" /> : null}
-              {hasSelectedAccount ? <>
+              {hasRememberedAccount ? <>
                 <View style={{ gap: 16 }}>
                   <Text style={{ color: COLORS.muted, fontSize: 17, textAlign: 'center' }}>Enter mPIN below</Text>
                   <PinSlots value={mpin} onChange={setMpin} label="Six-digit mPIN" disabled={busy} />
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <Pressable accessibilityRole="button" onPress={() => setForgotNotice('Password recovery is not configured in this demo. Use Reset mPIN to verify your phone and choose a new sign-in code.')}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Forgot Password?</Text></Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => setForgotNotice('Password recovery is not configured in this demo. Use Reset mPIN to verify your saved account and choose a new sign-in code.')}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Forgot Password?</Text></Pressable>
                   <Pressable accessibilityRole="button" onPress={() => { setMode('RESET'); setError(''); setNotice(''); setForgotNotice(''); setOtpSent(false); }}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Reset mPIN?</Text></Pressable>
                 </View>
                 {forgotNotice ? <Notice tone="info">{forgotNotice}</Notice> : null}
@@ -258,14 +236,12 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
                 {notice ? <Notice tone="success">{notice}</Notice> : null}
                 <AppButton title="Sign in securely" onPress={() => void submitMpin()} loading={busy} disabled={!PHONE_RE.test(phone) || !PIN_RE.test(mpin)} />
               </> : <Text style={{ paddingVertical: 20, color: COLORS.muted, fontSize: 14, lineHeight: 21, textAlign: 'center' }}>
-                {differentUser
-                  ? 'Enter the mobile number linked to your existing RailOne account to continue with your mPIN.'
-                  : 'This device has no saved account. Use the account-selection option below, or register a new account.'}
+                This device has no saved account. Register with your mobile number to create an account; then sign in here with your mPIN or biometrics.
               </Text>}
             </> : null}
 
             {mode === 'RESET' ? <>
-              <Field label="Mobile number" value={phone} onChangeText={handlePhone} keyboardType="phone-pad" maxLength={10} autoComplete="tel" placeholder="10-digit mobile number" />
+              <Muted>A verification code will be sent to the mobile number saved with your account.</Muted>
               <AppButton title={otpSent ? 'Resend demo OTP' : 'Send demo OTP'} onPress={() => void sendOtp()} loading={busy} disabled={!PHONE_RE.test(phone)} secondary />
               {otpSent ? <>
                 <Field label="Six-digit OTP" value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" maxLength={6} autoComplete="sms-otp" placeholder="Code from the API terminal" />
@@ -294,7 +270,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
             </> : null}
           </View>
 
-          {mode === 'MPIN' && hasSelectedAccount ? <View style={{ gap: 10 }}>
+          {mode === 'MPIN' && hasRememberedAccount ? <View style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ flex: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#94A3B8' }} />
               <Text style={{ color: COLORS.muted, fontSize: 15, fontWeight: '600' }}>Enable biometric?</Text>
@@ -319,17 +295,13 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
                 ? `${biometricName(biometryType)} can unlock an mPIN from this device’s secure keychain. The server still verifies the mPIN and must be online.`
                 : 'This device has not reported available biometrics. The option stays off; no biometric check is simulated.'}
             </Muted>
-            {biometricStored && biometryType && rememberedAccount && !differentUser ? <AppButton title={`Sign in with ${biometricName(biometryType)}`} onPress={() => void submitBiometric()} loading={busy} secondary /> : null}
+            {biometricStored && biometryType ? <AppButton title={`Sign in with ${biometricName(biometryType)}`} onPress={() => void submitBiometric()} loading={busy} secondary /> : null}
+          </View> : null}
+          {mode === 'MPIN' && !hasRememberedAccount && biometricStored && biometryType ? <View style={{ gap: 10 }}>
+            <AppButton title={`Sign in with ${biometricName(biometryType)}`} onPress={() => void submitBiometric()} loading={busy} secondary />
           </View> : null}
 
           <View style={{ alignItems: 'center', gap: 9 }}>
-            {mode === 'MPIN' ? <Pressable accessibilityRole="button" onPress={differentUser ? useRememberedUser : useDifferentUser} style={{ minHeight: 46, justifyContent: 'center', paddingHorizontal: 14 }}>
-              <Text style={{ color: '#172B59', fontSize: 17, fontWeight: '900' }}>
-                {differentUser
-                  ? rememberedAccount ? `Back to ${rememberedAccount.name}` : 'Back to sign in'
-                  : rememberedAccount ? 'Different User?' : 'Sign in with phone number'}
-              </Text>
-            </Pressable> : null}
             {mode === 'MPIN' ? <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Register')} style={{ minHeight: 42, justifyContent: 'center' }}>
               <Text style={{ color: COLORS.brandDark, fontSize: 14, fontWeight: '800' }}>New here? Register with phone</Text>
             </Pressable> : null}
@@ -340,7 +312,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
           </View>
 
           <View style={{ gap: 8 }}>
-            <AppButton title={mode === 'PASSWORD' ? 'Use phone and mPIN instead' : 'Email / administrator sign-in'} onPress={() => { setMode(mode === 'PASSWORD' ? 'MPIN' : 'PASSWORD'); setError(''); setNotice(''); }} secondary compact />
+            <AppButton title={mode === 'PASSWORD' ? 'Use mPIN sign-in instead' : 'Email / administrator sign-in'} onPress={() => { setMode(mode === 'PASSWORD' ? 'MPIN' : 'PASSWORD'); setError(''); setNotice(''); }} secondary compact />
             <AppButton title={serverOpen ? 'Hide API server settings' : 'Configure API server'} onPress={() => { setServerOpen((value) => !value); setServerUrl(getApiBaseUrl()); }} secondary compact />
             {serverOpen ? <View style={{ gap: 8, borderRadius: 15, borderWidth: 1, borderColor: '#D9E9EF', backgroundColor: '#F7FCFD', padding: 12 }}>
               <Field label="API base URL" value={serverUrl} onChangeText={setServerUrl} autoCapitalize="none" keyboardType="url" autoCorrect={false} placeholder="https://your-server.example/api" />
