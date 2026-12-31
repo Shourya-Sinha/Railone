@@ -7,12 +7,14 @@ function Icon({ accessibilityLabel = 'icon' }: { accessibilityLabel?: string }) 
 
 export const Activity = Icon;
 export const ArrowDownUp = Icon;
+export const ArrowLeft = Icon;
 export const ArrowRight = Icon;
 export const ArrowUpRight = Icon;
 export const Bell = Icon;
 export const Fingerprint = Icon;
 export const CalendarDays = Icon;
 export const CheckCheck = Icon;
+export const ChevronDown = Icon;
 export const ChevronRight = Icon;
 export const CircleDollarSign = Icon;
 export const CircleHelp = Icon;

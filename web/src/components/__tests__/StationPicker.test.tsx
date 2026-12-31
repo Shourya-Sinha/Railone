@@ -76,6 +76,21 @@ describe('StationPicker', () => {
     expect(screen.getByRole('combobox', { name: 'Search destination' })).toBeInTheDocument();
   });
 
+  it('records a station selected from Destination so it appears in Source recent searches', async () => {
+    const destination = setup({ appearance: 'unreserved', label: 'To' });
+    await userEvent.click(screen.getByRole('button', { name: /to: not selected/i }));
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Search destination' }), 'PNBE');
+    const matches = await screen.findByRole('listbox', { name: /matching stations/i });
+    await userEvent.click(within(matches).getByRole('option'));
+    expect(getRecentStations()[0]?.code).toBe('PNBE');
+    destination.unmount();
+
+    setup({ appearance: 'unreserved', label: 'From' });
+    await userEvent.click(screen.getByRole('button', { name: /from: not selected/i }));
+    const recents = await screen.findByRole('listbox', { name: /recent station searches/i });
+    expect(within(recents).getByRole('option')).toHaveTextContent('PATNA JUNCTION - PNBE');
+  });
+
   it('autocompletes by name or code and selects with the keyboard', async () => {
     const onPick = vi.fn();
     setup({ onPick });
