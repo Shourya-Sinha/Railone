@@ -212,7 +212,7 @@ export default function ProfilePage() {
         <p className="mt-1">Version 1.0.0 · An original railway booking prototype built for demonstration. It is not affiliated with, endorsed by, or connected to Indian Railways, CRIS, IRCTC or RailOne. All stations, trains, fares and tickets are sample or simulated data.</p>
       </Card>
 
-      <Button variant="outline" block size="lg" icon={<LogOut className="size-5" />} className="!text-red-700" onClick={async () => { await logout(); nav('/login'); }}>Sign out</Button>
+      <Button variant="outline" block size="lg" icon={<LogOut className="size-5" />} className="!text-red-700" onClick={async () => { await logout(); nav('/welcome'); }}>Sign out</Button>
     </div>
   );
 }

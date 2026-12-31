@@ -85,7 +85,7 @@ npm run dev:server
 npm run dev:web
 ```
 
-Open **http://localhost:5173** and sign in with a seeded account, or use the one-tap buttons on the login screen:
+Open **http://localhost:5173** to see the welcome screen. Choose **Registered user → Login here** to open the email/password form at `/sign-in`; the former `/login` URL also opens the welcome screen. The sign-in form has one-tap buttons for these seeded accounts:
 
 | Role | Email | Password |
 |---|---|---|

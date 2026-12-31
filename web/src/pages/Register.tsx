@@ -72,7 +72,7 @@ export function RegisterPage() {
         <Button type="submit" block size="lg" loading={loading}>Create account</Button>
       </form>
       <p className="mt-6 text-center text-sm text-slate-600">
-        Already have an account? <Link to="/login" className="font-semibold text-brand-700 hover:underline">Sign in</Link>
+        Already have an account? <Link to="/sign-in" className="font-semibold text-brand-700 hover:underline">Sign in</Link>
       </p>
     </AuthLayout>
   );

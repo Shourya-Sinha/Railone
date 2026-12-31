@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowRight, CloudOff, ShieldCheck, TrainFront, UserRoundPlus } from 'lucide-react-native';
+import { ArrowRight, CloudOff, Mail, MapPin, ShieldCheck, TrainFront, UserRoundPlus } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '../AuthContext';
 import { api, messageOf } from '../api';
@@ -16,17 +16,22 @@ type RegisterProps = NativeStackScreenProps<RootStackParamList, 'Register'>;
 type GuestProps = NativeStackScreenProps<RootStackParamList, 'GuestPreview'>;
 
 const WELCOME_SLIDES = [
-  { icon: TrainFront, title: 'Explore sample journeys', body: 'Browse demo stations and simulated travel tools.' },
+  { icon: TrainFront, title: 'Explore sample journeys', body: 'Browse station routes and simulated travel tools.' },
+  { icon: MapPin, title: 'Find a sample station', body: 'Search public station names, cities, and codes.' },
   { icon: CloudOff, title: 'Offline-aware by design', body: 'Saved changes stay drafts until the server validates them.' },
   { icon: ShieldCheck, title: 'Prototype, clearly labeled', body: 'No real bookings, tickets, or payments are issued.' },
 ];
 
 function BrandIntro() {
   return (
-    <View style={{ alignItems: 'center', gap: 8, marginTop: 16, marginBottom: 8 }}>
-      <Image source={require('../../assets/train-icon.png')} style={{ width: 72, height: 72, borderRadius: 22 }} accessibilityLabel="RailwayOne Pro blue train icon" />
-      <Text style={{ color: COLORS.ink, fontSize: 24, fontWeight: '900' }}>RailwayOne Pro</Text>
-      <Muted>Independent railway-service prototype</Muted>
+    <View style={{ alignItems: 'center', gap: 4, marginTop: 10, marginBottom: 8 }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+        <Image source={require('../../assets/train-icon.png')} style={{ width: 48, height: 48, borderRadius: 15 }} accessibilityLabel="RailwayOne Pro blue train icon" />
+        <Text style={{ color: COLORS.ink, fontSize: 27, letterSpacing: -0.8, fontWeight: '400' }}>
+          Railway<Text style={{ fontWeight: '900' }}>One</Text><Text style={{ color: '#F08A24', fontSize: 18, fontWeight: '900' }}> Pro</Text>
+        </Text>
+      </View>
+      <Text style={{ color: COLORS.muted, fontSize: 9, fontWeight: '700', letterSpacing: 2.2 }}>DEMO PROTOTYPE</Text>
     </View>
   );
 }
@@ -39,54 +44,70 @@ export function LoginScreen({ navigation }: LoginProps) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#EAF9FE' }}>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 20, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 18 }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 22, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ gap: 16 }}>
+        <View style={{ gap: 15 }}>
           <BrandIntro />
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Registered user, login here"
             onPress={() => navigation.navigate('SignIn')}
-            style={({ pressed }) => ({ minHeight: 74, borderRadius: 24, borderWidth: 1, borderColor: '#DCEAF0', backgroundColor: 'white', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, paddingHorizontal: 14, opacity: pressed ? 0.85 : 1, elevation: 2 })}
+            style={({ pressed }) => ({ minHeight: 70, borderRadius: 25, borderWidth: 1, borderColor: '#DCEAF0', backgroundColor: 'white', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7, paddingHorizontal: 14, opacity: pressed ? 0.85 : 1, elevation: 2 })}
           >
-            <Text style={{ color: '#475569', fontSize: 15 }}>Registered user?</Text>
-            <Text style={{ color: COLORS.brand, fontSize: 16, fontWeight: '900' }}>Sign in</Text>
+            <Text style={{ color: '#475569', fontSize: 15 }}>Registered user</Text>
+            <Text style={{ color: COLORS.brand, fontSize: 16, fontWeight: '900' }}>Login here</Text>
             <ArrowRight color={COLORS.brand} size={20} />
           </Pressable>
-          <Text style={{ marginTop: -8, paddingHorizontal: 8, color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' }}>
-            Sign-in is verified by the server. A returning user may reopen a previously verified account from this device while offline.
-          </Text>
 
-          <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#D4EAF4', backgroundColor: '#DCEFF8', padding: 18, gap: 12 }}>
+          <View style={{ borderRadius: 25, borderWidth: 1, borderColor: '#D4EAF4', backgroundColor: '#DCEFF8', paddingHorizontal: 14, paddingVertical: 17, gap: 12 }}>
             <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
-              <UserRoundPlus color={COLORS.brandDark} size={20} />
+              <UserRoundPlus color={COLORS.brandDark} size={19} />
               <Text style={{ color: COLORS.ink, fontSize: 17, fontWeight: '900' }}>New user registration</Text>
             </View>
-            <Text style={{ color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>
+            <Text style={{ color: COLORS.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' }}>
               Create a demo account with your name, email, and password.
             </Text>
-            <AppButton title="Create a demo account  →" onPress={() => navigation.navigate('Register')} />
-            <Text style={{ color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' }}>
-              Registration needs a server connection. No phone-only or partner sign-in is configured.
-            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Create a demo account with name, email, and password"
+              onPress={() => navigation.navigate('Register')}
+              style={({ pressed }) => ({ minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 30, borderWidth: 1, borderColor: '#D7EAF3', backgroundColor: 'white', paddingLeft: 14, paddingRight: 5, opacity: pressed ? 0.85 : 1 })}
+            >
+              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Mail color={COLORS.muted} size={19} />
+                <Text numberOfLines={1} style={{ color: '#475569', fontSize: 13, fontWeight: '700' }}>Email &amp; password account</Text>
+              </View>
+              <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#C8E3EF', backgroundColor: '#EAF8FD', paddingHorizontal: 18, paddingVertical: 10 }}>
+                <Text style={{ color: COLORS.brandDark, fontSize: 13, fontWeight: '900' }}>Register</Text>
+              </View>
+            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+              <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.95)' }} />
+              <Text style={{ color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 0.6 }}>OR EXPLORE WITHOUT AN ACCOUNT</Text>
+              <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.95)' }} />
+            </View>
           </View>
 
+          <Text style={{ paddingHorizontal: 5, color: COLORS.muted, fontSize: 10, lineHeight: 15, textAlign: 'center' }}>
+            Independent demo prototype. Fares, bookings, and payments are simulated.
+          </Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Continue as guest, read-only preview"
             onPress={() => navigation.navigate('GuestPreview')}
-            style={({ pressed }) => ({ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: '#B9D8EA', backgroundColor: 'rgba(255,255,255,0.82)', opacity: pressed ? 0.8 : 1 })}
+            style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 26, borderWidth: 1, borderColor: '#B9D8EA', backgroundColor: 'rgba(255,255,255,0.9)', opacity: pressed ? 0.8 : 1 })}
           >
-            <Text style={{ color: COLORS.brandDark, fontSize: 14, fontWeight: '800' }}>Explore as guest <Text style={{ color: COLORS.muted, fontWeight: '500' }}>· read-only preview</Text></Text>
+            <MapPin color={COLORS.brand} size={17} />
+            <Text style={{ color: '#475569', fontSize: 14 }}>Continue as <Text style={{ color: COLORS.brand, fontWeight: '900' }}>Guest</Text><Text style={{ color: COLORS.muted, fontSize: 11 }}> · read-only</Text></Text>
+            <ArrowRight color={COLORS.brand} size={17} />
           </Pressable>
-
-          <Text style={{ color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' }}>
-            Independent prototype only. Routes, fares, bookings, and payments are simulated; no real ticket or payment is issued.
-          </Text>
+          <Text style={{ color: '#94A3B8', fontSize: 10, fontWeight: '700', textAlign: 'center' }}>RailwayOne Pro · Demo build</Text>
         </View>
 
-        <View style={{ gap: 10 }}>
-          <View style={{ minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 23, borderWidth: 1, borderColor: '#D8EDF6', backgroundColor: '#E0F3FB', padding: 15 }} accessibilityLiveRegion="polite">
+        <View style={{ gap: 9 }}>
+          <View style={{ minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 23, borderWidth: 1, borderColor: '#D8EDF6', backgroundColor: '#E0F3FB', padding: 14 }} accessibilityLiveRegion="polite">
             <View style={{ width: 54, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: 'white' }}>
               <SlideIcon color={COLORS.brandDark} size={27} />
             </View>
@@ -107,7 +128,6 @@ export function LoginScreen({ navigation }: LoginProps) {
               />
             ))}
           </View>
-          <Text style={{ color: '#94A3B8', fontSize: 10, fontWeight: '700', textAlign: 'center' }}>RailwayOne Pro · Demo build</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
