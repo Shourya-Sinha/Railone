@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /** Android emulator -> host machine API; configure another HTTPS host in Sign in → API server. */
-export const DEFAULT_API_BASE_URL = 'http://10.0.2.2:4000/api';
+// export const DEFAULT_API_BASE_URL = 'http://10.0.2.2:4000/api';
+export const DEFAULT_API_BASE_URL = 'https://andale-ideal-fisheries-philips.trycloudflare.com/api'
 const STORAGE_KEY = 'railwayone.apiBaseUrl';
 let apiBaseUrl = DEFAULT_API_BASE_URL;
 
