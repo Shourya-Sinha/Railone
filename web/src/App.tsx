@@ -67,7 +67,9 @@ export function App() {
     <Routes>
       <Route path="/welcome" element={<GuestOnly><WelcomePage /></GuestOnly>} />
       <Route path="/guest" element={<GuestOnly><GuestPreviewPage /></GuestOnly>} />
-      <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+      {/* Keep old login-entry URLs landing on the welcome screen; the form is a deliberate next step. */}
+      <Route path="/login" element={<GuestOnly><WelcomePage /></GuestOnly>} />
+      <Route path="/sign-in" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
       <Route path="/admin/*" element={<RequireAuth role="ADMIN"><Suspense fallback={<Splash />}><AdminApp /></Suspense></RequireAuth>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>

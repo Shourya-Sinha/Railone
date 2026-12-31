@@ -1,79 +1,99 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CloudOff, MapPin, Search, ShieldCheck, TrainFront, UserRoundPlus } from 'lucide-react';
+import { ArrowRight, CloudOff, Mail, MapPin, Search, ShieldCheck, TrainFront, UserRoundPlus } from 'lucide-react';
 import { DemoStrip } from '@/components/DemoBanner';
 import { api } from '@/lib/api';
 import type { Station } from '@/lib/types';
-import { Logo } from '@/components/Logo';
+import { Logo, LogoMark } from '@/components/Logo';
 import { safeNext } from '@/lib/safeNext';
 
 const slides = [
   { icon: TrainFront, title: 'Explore sample journeys', text: 'Browse station routes and simulated travel tools.' },
+  { icon: MapPin, title: 'Find a sample station', text: 'Search public station names, cities, and codes.' },
   { icon: CloudOff, title: 'Offline-aware by design', text: 'Saved changes stay drafts until the server validates them.' },
   { icon: ShieldCheck, title: 'A prototype, clearly labeled', text: 'No real bookings, tickets, or payments are issued.' },
 ];
 
 const linkButton = 'inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200';
 
+function WelcomeBrand() {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div className="flex items-center gap-2.5">
+        <LogoMark className="size-11 drop-shadow-sm" />
+        <span className="flex items-baseline text-[27px] leading-none tracking-tight text-brand-900 sm:text-[30px]">
+          <span className="font-light">Railway</span><span className="font-black">One</span><span className="ml-1.5 text-lg font-extrabold text-saffron-500">Pro</span>
+        </span>
+      </div>
+      <span className="text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">Demo prototype</span>
+    </div>
+  );
+}
+
 export function WelcomePage() {
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
-  const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : '/login';
+  const signInHref = next ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in';
   const registerHref = next ? `/register?next=${encodeURIComponent(next)}` : '/register';
   const [active, setActive] = useState(0);
   const slide = slides[active]!;
   const SlideIcon = slide.icon;
 
   return (
-    <div className="min-h-dvh bg-[linear-gradient(180deg,#e8f9ff_0%,#f2fbff_56%,#ffffff_100%)]">
-      <DemoStrip />
-      <main className="mx-auto flex min-h-[calc(100dvh-24px)] w-full max-w-xl flex-col justify-between gap-8 px-4 pb-5 pt-4 sm:px-8 sm:pb-8 sm:pt-7">
-        <div className="space-y-6 sm:space-y-8">
-          <header className="flex justify-center py-3 sm:py-5">
-            <Logo className="scale-110" />
+    <div className="relative min-h-dvh overflow-hidden bg-[#e8f8ff]">
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,#e4f8ff_0%,#edfaff_52%,#ffffff_100%)]" />
+      <main className="relative mx-auto flex min-h-dvh w-full max-w-[590px] flex-col justify-between gap-7 px-4 pb-5 pt-5 sm:px-8 sm:pb-7 sm:pt-8">
+        <div className="space-y-6 sm:space-y-7">
+          <header className="flex justify-center py-2 sm:py-3">
+            <WelcomeBrand />
           </header>
 
           <section aria-label="Account access" className="space-y-4">
-            <Link to={loginHref} className={`${linkButton} rounded-[24px] border border-slate-200/90 bg-white px-5 py-5 text-slate-700 shadow-[0_8px_24px_rgba(39,92,130,0.08)] hover:border-brand-200 hover:bg-white`}>
-              <span>Registered user?</span>
-              <span className="text-brand-700">Sign in</span>
-              <ArrowRight className="size-5 text-brand-600" aria-hidden />
+            <Link to={signInHref} className="flex min-h-[72px] w-full items-center justify-center gap-2 rounded-[26px] border border-slate-200/90 bg-white px-4 py-4 text-slate-700 shadow-[0_8px_24px_rgba(39,92,130,0.09)] transition hover:border-brand-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+              <span className="text-[15px] font-medium sm:text-base">Registered user</span>
+              <span className="text-[16px] font-extrabold text-brand-700 sm:text-lg">Login here</span>
+              <ArrowRight className="size-5 shrink-0 text-brand-600" aria-hidden />
             </Link>
-            <p className="-mt-2 px-2 text-center text-[11px] leading-relaxed text-slate-500">
-              Sign-in is verified by the server. A returning user may reopen a previously verified account from this device while offline.
-            </p>
 
-            <div className="rounded-[24px] border border-sky-100 bg-[#dceff8] px-4 py-5 sm:px-6 sm:py-6">
+            <div className="rounded-[27px] border border-sky-100 bg-[#dceff8] px-4 py-5 sm:px-5 sm:py-6">
               <div className="mb-4 flex items-center justify-center gap-2 text-center">
                 <UserRoundPlus className="size-5 text-brand-700" aria-hidden />
                 <h1 className="text-lg font-extrabold text-slate-900">New user registration</h1>
               </div>
               <p className="mx-auto mb-4 max-w-sm text-center text-sm leading-relaxed text-slate-600">
-                Create a RailwayOne Pro demo account with your name, email, and password.
+                Create a demo account with your name, email, and password.
               </p>
-              <Link to={registerHref} className={`${linkButton} bg-white text-brand-700 shadow-sm hover:bg-brand-50`}>
-                Create a demo account <ArrowRight className="size-4" aria-hidden />
+              <Link aria-label="Create a demo account with name, email, and password" to={registerHref} className="flex min-h-[58px] items-center justify-between gap-3 rounded-full border border-sky-100 bg-white p-1.5 pl-4 shadow-sm transition hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                <span className="flex min-w-0 items-center gap-2.5 text-left text-sm font-semibold text-slate-600">
+                  <Mail className="size-5 shrink-0 text-slate-500" aria-hidden />
+                  <span className="truncate">Email &amp; password account</span>
+                </span>
+                <span className="shrink-0 rounded-full border border-sky-200 bg-[#eaf8fd] px-5 py-2.5 text-sm font-extrabold text-brand-700">Register</span>
               </Link>
-              <p className="mt-3 text-center text-[11px] leading-relaxed text-slate-500">
-                Registration requires a server connection. No phone-only or partner sign-in is configured.
-              </p>
+              <div className="mt-4 flex items-center gap-3 text-center text-xs font-semibold text-slate-500">
+                <span className="h-px flex-1 bg-white/90" />
+                <span>OR EXPLORE WITHOUT AN ACCOUNT</span>
+                <span className="h-px flex-1 bg-white/90" />
+              </div>
             </div>
 
-            <Link to="/guest" className={`${linkButton} border border-brand-200 bg-white/80 text-brand-800 hover:bg-white`}>
-              Explore as guest <span className="font-medium text-slate-500">· read-only preview</span>
+            <p className="px-2 text-center text-xs leading-relaxed text-slate-600">
+              By continuing, you acknowledge this is an independent demo prototype. Fares, bookings, and payments are simulated.
+            </p>
+            <Link to="/guest" aria-label="Continue as guest, read-only preview" className={`${linkButton} rounded-full border border-brand-200 bg-white/90 text-slate-700 shadow-sm hover:bg-white`}>
+              Continue as <span className="font-extrabold text-brand-700">Guest</span>
+              <span className="text-xs font-medium text-slate-500">· read-only</span>
+              <ArrowRight className="size-4 text-brand-600" aria-hidden />
             </Link>
+            <p className="text-center text-[10px] font-semibold tracking-wide text-slate-400">RailwayOne Pro · Demo build</p>
           </section>
-
-          <p className="mx-auto max-w-md px-2 text-center text-xs leading-relaxed text-slate-600">
-            By continuing, you acknowledge this is an independent demo prototype. It is not affiliated with a railway operator; fares, bookings, and payments are simulated.
-          </p>
         </div>
 
-        <section aria-label="Prototype information" className="rounded-[24px] border border-sky-100 bg-[#e2f4fc] p-4 sm:p-5">
+        <section aria-label="Prototype information" className="rounded-[25px] border border-sky-100 bg-[#e2f4fc] p-4 shadow-[0_7px_22px_rgba(39,92,130,0.06)] sm:p-5">
           <div className="flex min-h-[76px] items-center gap-4" aria-live="polite">
-            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white text-brand-700 shadow-sm">
-              <SlideIcon className="size-7" aria-hidden />
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white text-brand-700 shadow-sm sm:size-16">
+              <SlideIcon className="size-7 sm:size-8" aria-hidden />
             </div>
             <div>
               <h2 className="font-extrabold leading-snug text-brand-900">{slide.title}</h2>
@@ -88,12 +108,11 @@ export function WelcomePage() {
                 aria-label={`Show slide ${index + 1}: ${item.title}`}
                 aria-pressed={active === index}
                 onClick={() => setActive(index)}
-                className={`size-3 rounded-full border-2 border-brand-500 transition ${active === index ? 'bg-brand-600' : 'bg-transparent'}`}
+                className={`size-3.5 rounded-full border-2 border-brand-500 transition ${active === index ? 'bg-brand-600' : 'bg-transparent'}`}
               />
             ))}
           </div>
         </section>
-        <p className="-mt-5 text-center text-[10px] font-semibold tracking-wide text-slate-400">RailwayOne Pro · Demo build</p>
       </main>
     </div>
   );
@@ -137,7 +156,7 @@ export function GuestPreviewPage() {
             <li className="rounded-xl bg-amber-50 p-3"><strong>Offline safety</strong><span className="mt-1 block text-xs text-slate-600">A saved booking draft is not a ticket. Payment remains online-only and server-validated.</span></li>
           </ul>
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
-            <Link to="/login" className={`${linkButton} bg-brand-600 text-white hover:bg-brand-700`}>Sign in</Link>
+            <Link to="/sign-in" className={`${linkButton} bg-brand-600 text-white hover:bg-brand-700`}>Sign in</Link>
             <Link to="/register" className={`${linkButton} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>Create demo account</Link>
           </div>
           <Link to="/welcome" className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-semibold text-brand-700 hover:bg-brand-50">Back to welcome</Link>

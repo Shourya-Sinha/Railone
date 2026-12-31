@@ -6,8 +6,12 @@ test.describe('guest', () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/welcome\?next=%2F$/);
     await expect(page.getByRole('heading', { name: /new user registration/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /create a demo account/i })).toBeVisible();
-    await page.getByRole('link', { name: /explore as guest/i }).click();
+    await expect(page.getByRole('link', { name: /create a demo account with name, email, and password/i })).toBeVisible();
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: /new user registration/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /registered user.*login here/i })).toBeVisible();
+    await page.goto('/');
+    await page.getByRole('link', { name: /continue as guest/i }).click();
     await expect(page).toHaveURL(/\/guest$/);
     await expect(page.getByRole('heading', { name: /explore the prototype/i })).toBeVisible();
     await expect(page.getByRole('textbox', { name: /browse sample stations/i })).toBeVisible();
@@ -16,8 +20,8 @@ test.describe('guest', () => {
   test('protected pages redirect to welcome; bad credentials show an error', async ({ page }) => {
     await page.goto('/wallet');
     await expect(page).toHaveURL(/\/welcome\?next=%2Fwallet/);
-    await page.getByRole('link', { name: /registered user.*sign in/i }).click();
-    await expect(page).toHaveURL(/\/login\?next=%2Fwallet/);
+    await page.getByRole('link', { name: /registered user.*login here/i }).click();
+    await expect(page).toHaveURL(/\/sign-in\?next=%2Fwallet/);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByText(/enter (your|a valid) email/i).first()).toBeVisible();
     await page.getByLabel('Email', { exact: true }).fill(DEMO.email);
@@ -30,7 +34,7 @@ test.describe('guest', () => {
 test.describe('session lifecycle', () => {
   test('login warning is shown only before authentication', async ({ page }) => {
     const loginWarning = 'Demo prototype · mock data · not affiliated with Indian Railways';
-    await page.goto('/login?next=%2Fprofile');
+    await page.goto('/sign-in?next=%2Fprofile');
     await expect(page.getByText(loginWarning)).toBeVisible();
     await page.getByLabel('Email', { exact: true }).fill(DEMO.email);
     await page.getByLabel('Password', { exact: true }).fill(DEMO.password);
