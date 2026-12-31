@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StatusBar, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, Share, StatusBar, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowDownUp, ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Clock, CreditCard, Info, Mic, RefreshCcw, Search, Ticket, TrainFront, Wallet, X, Zap } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
-import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { api, isTemporaryApiFailure, messageOf } from '../api';
@@ -14,6 +13,7 @@ import {
   type OfflineMutation,
 } from '../offlineQueue';
 import { useAuth } from '../AuthContext';
+import { TicketCard } from '../components/TicketCard';
 import type { Booking, BookingDetailsResponse, FareQuote, PageMeta, PaymentInput, RootStackParamList, Station, TrainSearch, TrainType } from '../types';
 import { AppButton, COLORS, Counter, Field, formatDate, formatDateTime, Loading, Money, Muted, Notice, Page, Panel, SectionTitle, styles } from '../ui';
 
@@ -840,7 +840,7 @@ export function CheckoutScreen() {
     try {
       await api(`/bookings/${booking.id}/pay`, { method: 'POST', body: payload });
       await refresh();
-      navigation.replace('Ticket', { bookingId: booking.id });
+      navigation.replace('Ticket', { bookingId: booking.id, isNew: true });
     } catch (reason) {
       await load(false);
       setError(messageOf(reason));
@@ -985,6 +985,20 @@ export function CheckoutScreen() {
   );
 }
 
+function TicketDetailHeader({ subtitle, onBack }: { subtitle?: string; onBack: () => void }) {
+  return <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: '#0867F5' }}>
+    <View style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#0867F5' }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back to My Bookings" onPress={onBack} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 24 }}>
+        <ArrowLeft size={22} color="white" />
+      </Pressable>
+      <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 3 }}>
+        <Text style={{ color: 'white', fontSize: 18, fontWeight: '700' }}>Booking Details</Text>
+        {subtitle ? <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.78)', fontSize: 12 }}>{subtitle}</Text> : null}
+      </View>
+    </View>
+  </SafeAreaView>;
+}
+
 export function TicketScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Ticket'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -996,6 +1010,10 @@ export function TicketScreen() {
   const [working, setWorking] = useState(false);
   const [info, setInfo] = useState('');
   const [offlineCached, setOfflineCached] = useState(false);
+  const backToTickets = () => navigation.navigate('MainTabs', { screen: 'Tickets' });
+  const phoneSuffix = user?.phone ? `Mobile: ${user.phone.length > 4 ? `••••••${user.phone.slice(-4)}` : user.phone}` : undefined;
+  const headerSubtitle = phoneSuffix ?? booking?.bookingRef;
+
   useEffect(() => {
     let alive = true;
     void api<BookingDetailsResponse>(`/bookings/${route.params.bookingId}`)
@@ -1034,31 +1052,47 @@ export function TicketScreen() {
     ]);
   };
 
-  if (busy) return <Page topSafeArea={false}><Loading /></Page>;
-  if (!booking) return <Page topSafeArea={false}><Notice tone="error">{error || 'Ticket could not be loaded.'}</Notice><AppButton title="Back to tickets" secondary onPress={() => navigation.navigate('MainTabs', { screen: 'Tickets' })} /></Page>;
+  const shareTicket = () => {
+    if (!booking) return;
+    const routeLabel = booking.type === 'PLATFORM'
+      ? `${booking.source.name} · Platform entry`
+      : `${booking.source.name} (${booking.source.code}) → ${booking.destination?.name ?? '—'} (${booking.destination?.code ?? '—'})`;
+    void Share.share({
+      title: 'RailwayOne Pro demo ticket',
+      message: `RAILWAYONE PRO · SIMULATED DEMO · NOT OFFICIAL\n${routeLabel}\nBooking reference: ${booking.bookingRef}\nFare: ₹${(booking.totalPaise / 100).toFixed(2)}\nDEMO TICKET — NOT VALID FOR ACTUAL RAILWAY TRAVEL`,
+    }).catch(() => undefined);
+  };
+
+  const bookAgain = () => {
+    if (!booking) return;
+    navigation.navigate(booking.type === 'PLATFORM' ? 'Platform' : 'Unreserved');
+  };
+
+  if (busy) return <View style={{ flex: 1, backgroundColor: COLORS.canvas }}><StatusBar barStyle="light-content" /><TicketDetailHeader subtitle={headerSubtitle} onBack={backToTickets} /><Page topSafeArea={false}><Loading /></Page></View>;
+  if (!booking) return <View style={{ flex: 1, backgroundColor: COLORS.canvas }}><StatusBar barStyle="light-content" /><TicketDetailHeader subtitle={headerSubtitle} onBack={backToTickets} /><Page topSafeArea={false}><Notice tone="error">{error || 'Ticket could not be loaded.'}</Notice><AppButton title="Back to tickets" secondary onPress={backToTickets} /></Page></View>;
+
+  const firstName = user?.name.trim().split(/\s+/)[0] || 'traveller';
   return (
-    <Page topSafeArea={false} refreshing={working}>
-      <Text style={{ color: COLORS.ink, fontSize: 23, fontWeight: '900' }}>Booking details</Text>
-      {offlineCached ? <Notice tone="warning">Offline copy · booking status may be stale. The server decides any cancellation request.</Notice> : null}
-      {booking.status === 'PENDING_PAYMENT' ? <Notice tone="warning">Payment is pending. This record is not a ticket. Complete the simulated checkout before the hold expires.</Notice> : null}
-      <Notice tone="error">TEST OUTPUT ONLY · NOT VALID FOR TRAVEL OR ENTRY TO RAILWAY PREMISES</Notice>
-      <Notice tone="warning">{booking.demoWarning || PROTOTYPE_NOTICE}</Notice>
-      <Panel style={{ alignItems: 'center' }}>
-        {booking.qrPayload ? <QRCode value={booking.qrPayload} size={200} backgroundColor="white" color={COLORS.ink} /> : <View style={{ minHeight: 150, justifyContent: 'center' }}><Muted>QR code appears only after simulated payment.</Muted></View>}
-        <Text style={{ color: COLORS.brandDark, fontSize: 20, fontWeight: '900', letterSpacing: 1 }}>{booking.bookingRef}</Text>
-        <Text style={{ color: booking.status === 'CONFIRMED' ? COLORS.green : COLORS.amber, fontWeight: '900' }}>{booking.status.replace(/_/g, ' ')}</Text>
-        <Muted>{booking.type === 'PLATFORM' ? `${booking.source.name} · platform entry` : `${booking.source.name} (${booking.source.code}) → ${booking.destination?.name} (${booking.destination?.code})`}</Muted>
-        <Muted>{formatDate(booking.journeyDate)} · {booking.passengers} passenger{booking.passengers === 1 ? '' : 's'}</Muted>
-        <Muted>{booking.validityRule}</Muted>
-        <Money paise={booking.totalPaise} large />
-      </Panel>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {info ? <Notice tone="warning">{info}</Notice> : null}
-      {booking.status === 'PENDING_PAYMENT' ? <AppButton title="Continue to test checkout" onPress={() => navigation.navigate('Checkout', { bookingId: booking.id })} /> : null}
-      {booking.cancellable ? <AppButton title="Request simulated cancellation" danger onPress={cancel} /> : null}
-      <AppButton title="My test tickets" onPress={() => navigation.navigate('MainTabs', { screen: 'Tickets' })} secondary />
-      <AppButton title="Book another journey" onPress={() => navigation.navigate('Unreserved')} secondary />
-    </Page>
+    <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
+      <StatusBar barStyle="light-content" />
+      <TicketDetailHeader subtitle={headerSubtitle} onBack={backToTickets} />
+      <Page topSafeArea={false} refreshing={working}>
+        {booking.status === 'CONFIRMED' ? <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: 'white', borderWidth: 1, borderColor: '#E2E8F0' }}>
+          <Text style={{ color: '#475569', fontSize: 12, lineHeight: 17 }}>{route.params.isNew ? 'Thank you, ' : 'Hello, '}<Text style={{ color: '#1E293B', fontWeight: '800' }}>{firstName}</Text>. {route.params.isNew ? 'Your simulated booking is confirmed.' : 'Here are your demo booking details.'}</Text>
+        </View> : null}
+        {offlineCached ? <Notice tone="warning">Offline copy · booking status may be stale. The server decides any cancellation request.</Notice> : null}
+        {booking.status === 'PENDING_PAYMENT' ? <Notice tone="warning">This demo booking has not been paid. It is not a ticket; complete payment before the hold expires.</Notice> : null}
+        <TicketCard booking={booking} />
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        {info ? <Notice tone="warning">{info}</Notice> : null}
+        {booking.status === 'PENDING_PAYMENT' ? <AppButton title="Continue to test checkout" onPress={() => navigation.navigate('Checkout', { bookingId: booking.id })} /> : null}
+        {booking.cancellable ? <AppButton title="Request cancellation (simulation)" danger onPress={cancel} /> : null}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}><AppButton title="Share demo ticket" secondary onPress={shareTicket} /></View>
+          <View style={{ flex: 1 }}><AppButton title="Book again" secondary onPress={bookAgain} /></View>
+        </View>
+      </Page>
+    </View>
   );
 }
 
