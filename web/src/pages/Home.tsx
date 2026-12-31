@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
   ArrowDownUp, ArrowRight, Bell, CalendarDays, ChevronRight, CreditCard, FileSearch, HelpCircle, History,
-  LifeBuoy, MessageSquare, Plus, Radio, Search, Smartphone, Ticket, TrainFront, Utensils, Wallet,
+  Languages, LifeBuoy, MessageSquare, Plus, Radio, Search, Smartphone, Ticket, TrainFront, Utensils, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
@@ -15,19 +15,19 @@ import { isValidPnr, isValidTrainNumber, validateJourney } from '@/lib/validatio
 import type { Booking, PageMeta, Station } from '@/lib/types';
 import { StationField } from '@/components/StationPicker';
 import { BookingListItem } from '@/components/BookingListItem';
-import { LogoMark } from '@/components/Logo';
+import { AuthBrand } from '@/components/AuthBrand';
 import { Card, SectionTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Chip, Segmented } from '@/components/ui/Segmented';
 import { Alert, EmptyState, ListSkeleton, ErrorState } from '@/components/ui/feedback';
 
 type Mode = 'UNRESERVED' | 'RESERVED' | 'PLATFORM';
-type Scene = 'reserved' | 'unreserved' | 'platform';
+type PlannerScene = { to: string; label: string; image: string; description: string };
 
-const PLANNERS: { to: string; label: string; scene: Scene }[] = [
-  { to: '/reserved', label: 'Reserved', scene: 'reserved' },
-  { to: '/unreserved', label: 'Unreserved', scene: 'unreserved' },
-  { to: '/platform', label: 'Platform', scene: 'platform' },
+const PLANNERS: PlannerScene[] = [
+  { to: '/reserved', label: 'Reserved', image: '/images/home/reserved-planner.jpg', description: 'Passengers seated in a reserved train coach' },
+  { to: '/unreserved', label: 'Unreserved', image: '/images/home/unreserved-planner.jpg', description: 'Passengers travelling in an unreserved train coach' },
+  { to: '/platform', label: 'Platform', image: '/images/home/platform-planner.jpg', description: 'Passengers waiting beside a train at the station platform' },
 ];
 
 const OFFERINGS = [
@@ -46,69 +46,6 @@ const KNOWLEDGE = [
   { title: 'A bridge above the clouds', body: 'Discover the stories behind remarkable railway engineering in our travel tips.', scene: 'bridge' as const },
   { title: 'Make every stop count', body: 'Check a sample train’s running status before you explore its route.', scene: 'landscape' as const },
 ];
-
-function PlannerIllustration({ scene }: { scene: Scene }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 240 150" preserveAspectRatio="xMidYMid slice" className="h-full w-full">
-      {scene === 'reserved' && (
-        <>
-          <rect width="240" height="150" fill="#c8ecf8" />
-          <rect x="10" y="10" width="220" height="95" rx="15" fill="#447a90" />
-          <rect x="18" y="17" width="204" height="80" rx="10" fill="#9fd5eb" />
-          <circle cx="185" cy="36" r="13" fill="#ffdc7b" />
-          <path d="M18 77 62 42l28 24 34-35 58 43 40-20v43H18Z" fill="#76b9ad" />
-          <path d="m18 84 43-26 31 25 40-24 38 23 52-27v42H18Z" fill="#4d8c80" />
-          <rect y="104" width="240" height="46" fill="#8d6c60" />
-          <rect x="10" y="112" width="220" height="30" rx="10" fill="#c79775" />
-          <rect x="24" y="121" width="192" height="21" rx="8" fill="#674f55" />
-          <circle cx="67" cy="99" r="9" fill="#513f54" />
-          <path d="M56 108q11-7 22 0l5 22H52Z" fill="#6d9b9b" />
-          <circle cx="177" cy="98" r="9" fill="#d69c72" />
-          <path d="M166 108q11-7 22 0l5 22h-32Z" fill="#647ea2" />
-          <rect x="100" y="108" width="40" height="4" rx="2" fill="#f2d7a4" />
-        </>
-      )}
-      {scene === 'unreserved' && (
-        <>
-          <rect width="240" height="150" fill="#e8c5c8" />
-          <path d="M0 0h240v28H0Z" fill="#a85c68" />
-          <rect x="12" y="29" width="216" height="73" rx="10" fill="#f2d7c7" />
-          <rect x="22" y="37" width="196" height="55" rx="8" fill="#e3b1a9" />
-          <path d="M28 74h184v22H28Z" fill="#708d96" />
-          <path d="M18 105h204v17H18Z" fill="#775c65" />
-          <path d="M0 132h240v18H0Z" fill="#bd7f7a" />
-          <circle cx="73" cy="75" r="11" fill="#b66c63" />
-          <path d="M59 87q14-9 28 0l8 36H55Z" fill="#e6514d" />
-          <path d="m58 119-9 23M86 119l10 23" stroke="#4e5868" strokeWidth="7" strokeLinecap="round" />
-          <circle cx="172" cy="71" r="10" fill="#d08c73" />
-          <path d="M160 82q12-8 24 0l7 38h-38Z" fill="#547f9d" />
-          <path d="m163 117-9 25M183 117l9 25" stroke="#5a4c62" strokeWidth="7" strokeLinecap="round" />
-          <path d="M133 26v72M106 26v72" stroke="#fff4e6" strokeWidth="4" opacity=".85" />
-        </>
-      )}
-      {scene === 'platform' && (
-        <>
-          <rect width="240" height="150" fill="#f1ddb5" />
-          <path d="M0 24 86 0h154v25H0Z" fill="#9a8062" />
-          <path d="M10 27 120 5M58 27 151 5M111 27 187 5M166 27 224 8" stroke="#e6c18a" strokeWidth="7" />
-          <rect x="0" y="31" width="240" height="10" fill="#bcaa8d" />
-          <rect x="22" y="44" width="200" height="65" rx="12" fill="#ed7e38" />
-          <rect x="35" y="54" width="44" height="28" rx="5" fill="#365a69" />
-          <rect x="86" y="54" width="38" height="28" rx="5" fill="#416979" />
-          <rect x="131" y="54" width="38" height="28" rx="5" fill="#416979" />
-          <rect x="176" y="54" width="32" height="28" rx="5" fill="#416979" />
-          <path d="M28 90h190" stroke="#ffd279" strokeWidth="7" />
-          <path d="M0 112h240v38H0Z" fill="#d2b486" />
-          <path d="M10 132h220M34 119l-14 31m48-31-14 31m48-31-14 31m48-31-14 31m48-31-14 31" stroke="#615b57" strokeWidth="3" />
-          <circle cx="61" cy="107" r="7" fill="#75505a" />
-          <path d="M55 114h12l4 25H51Z" fill="#50739a" />
-          <circle cx="185" cy="105" r="7" fill="#b6785f" />
-          <path d="M179 112h12l4 25h-20Z" fill="#70566c" />
-        </>
-      )}
-    </svg>
-  );
-}
 
 function KnowledgeIllustration({ scene }: { scene: 'steam' | 'bridge' | 'landscape' }) {
   return (
@@ -158,13 +95,8 @@ function KnowledgeIllustration({ scene }: { scene: 'steam' | 'bridge' | 'landsca
   );
 }
 
-// function greetingName(name?: string) {
-//   if (!name) return 'traveller';
-//   return name.trim().split(/\s+/)[0] || 'traveller';
-// }
 function greetingName(name?: string) {
-  if (!name) return 'traveller';
-  return name;
+  return name?.trim() || 'traveller';
 }
 
 export function HomePage() {
@@ -223,15 +155,15 @@ export function HomePage() {
   return (
     <div className="-mx-4 md:mx-0">
       <header className="no-print sticky top-0 z-20 -mx-0 flex h-[68px] items-center justify-between bg-white/95 px-4 backdrop-blur md:static md:mb-3 md:rounded-2xl md:px-2">
-        <Link to="/profile" className="flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm" aria-label="Open your profile">
-          <LogoMark className="size-8" />
+        <Link to="/profile" className="flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-700 shadow-sm transition hover:bg-brand-50" aria-label="Open language and profile preferences">
+          <Languages className="size-7" aria-hidden="true" />
         </Link>
-        <Link to="/" aria-label="RailwayOne Pro home" className="absolute left-1/2 -translate-x-1/2 text-[25px] tracking-tight text-slate-800">
-          <span className="font-normal">Rail</span><span className="font-extrabold">One</span>
+        <Link to="/" aria-label="RailOne home" className="absolute left-1/2 -translate-x-1/2">
+          <AuthBrand showPrototype={false} />
         </Link>
         <Link to="/notifications" className="relative flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
           <Bell className="size-5" />
-          {unread > 0 && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-brand-600 ring-2 ring-white" />}
+          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-white">{unread > 9 ? '9+' : unread}</span>}
         </Link>
       </header>
 
@@ -239,15 +171,15 @@ export function HomePage() {
         {(loc.state as { denied?: boolean } | null)?.denied && <Alert tone="warning" title="Administrator access required">Your account does not have permission to open the admin dashboard.</Alert>}
 
         <section aria-labelledby="journey-planner" className="pt-1">
-          <p className="mb-1 text-sm font-medium text-slate-600">Hi, {greetingName(user?.name).toUpperCase()}!</p>
+          <p className="mb-1 font-serif text-[15px] italic tracking-wide text-slate-700">Hi, {greetingName(user?.name).toLocaleUpperCase()}!</p>
           <h1 id="journey-planner" className="mb-4 text-[22px] font-extrabold tracking-tight text-[#182c5d]">Journey Planner</h1>
           <div className="grid grid-cols-3 gap-3">
             {PLANNERS.map((item) => (
               <Link key={item.to} to={item.to} className="group min-w-0 text-center">
                 <span className="block aspect-[1.2] overflow-hidden rounded-[19px] bg-slate-100 shadow-sm ring-1 ring-slate-200/70 transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-card">
-                  <PlannerIllustration scene={item.scene} />
+                  <img src={item.image} alt={item.description} loading="eager" className="h-full w-full object-cover" />
                 </span>
-                <span className="mt-1.5 block text-[15px] font-medium leading-tight text-[#1b2540]">{item.label}</span>
+                <span className="mt-1.5 block font-serif text-[15px] italic leading-tight text-[#1b2540]">{item.label}</span>
               </Link>
             ))}
           </div>
