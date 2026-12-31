@@ -226,6 +226,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
                 <View style={{ gap: 16 }}>
                   <Text style={{ color: COLORS.muted, fontSize: 17, textAlign: 'center' }}>Enter mPIN below</Text>
                   <PinSlots value={mpin} onChange={setMpin} label="Six-digit mPIN" disabled={busy} />
+                  <Muted>A previously verified mPIN can unlock this device offline. Server-only actions and queued changes wait until the connection returns.</Muted>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <Pressable accessibilityRole="button" onPress={() => setForgotNotice('Password recovery is not configured in this demo. Use Reset mPIN to verify your saved account and choose a new sign-in code.')}><Text style={{ color: '#172B59', fontSize: 14, fontWeight: '900' }}>Forgot Password?</Text></Pressable>
@@ -292,7 +293,7 @@ function MpinEntryScreen<RouteName extends EntryRoute>({ navigation }: { navigat
             </View>
             <Muted>
               {biometryType
-                ? `${biometricName(biometryType)} can unlock an mPIN from this device’s secure keychain. The server still verifies the mPIN and must be online.`
+                ? `${biometricName(biometryType)} can unlock an mPIN from this device’s secure keychain. Offline access is local-only; server actions and sync wait for reconnection.`
                 : 'This device has not reported available biometrics. The option stays off; no biometric check is simulated.'}
             </Muted>
             {biometricStored && biometryType ? <AppButton title={`Sign in with ${biometricName(biometryType)}`} onPress={() => void submitBiometric()} loading={busy} secondary /> : null}

@@ -82,17 +82,19 @@ function mutationLabel(operation: string, state: string) {
 }
 
 function OfflineSyncBanner() {
-  const { user, onlineAuthenticated } = useAuth();
+  const { user, onlineAuthenticated, offlineUnlocked } = useAuth();
   const { online, syncing, mutations, syncNow, dismiss } = useOfflineSync();
   if (!user) return null;
   const current = mutations.filter((item) => item.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const pending = current.filter((item) => item.state === 'PENDING' || item.state === 'SYNCING');
   const visible = current.filter((item) => item.state === 'REJECTED' || item.state === 'SYNCED').slice(0, 3);
-  if (online && pending.length === 0 && visible.length === 0) return null;
+  const needsReconnect = online && offlineUnlocked && !onlineAuthenticated;
+  if (online && pending.length === 0 && visible.length === 0 && !needsReconnect) return null;
   return (
     <View style={{ backgroundColor: COLORS.canvas, paddingHorizontal: 12, paddingTop: 8, gap: 6 }}>
       {!online ? <Notice tone="warning">Offline. Supported changes are kept on this device and will sync when the server is reachable.</Notice> : null}
-      {online && pending.length > 0 && !onlineAuthenticated ? <Notice tone="warning">Reconnect your account session to sync. Queued changes are still saved on this device.</Notice> : null}
+      {needsReconnect ? <Notice tone="warning">mPIN unlocked this device locally. Verify with the server to sync queued changes and use online account features.</Notice> : null}
+      {online && pending.length > 0 && !onlineAuthenticated && !offlineUnlocked ? <Notice tone="warning">Reconnect your account session to sync. Queued changes are still saved on this device.</Notice> : null}
       {pending.slice(0, 3).map((item) => <Notice key={item.id} tone="warning">{mutationLabel(item.operation, item.state)}{item.lastError ? ` ${item.lastError}` : ''}</Notice>)}
       {visible.map((item) => (
         <View key={item.id} style={{ gap: 4 }}>
@@ -102,6 +104,7 @@ function OfflineSyncBanner() {
           </Pressable>
         </View>
       ))}
+      {needsReconnect ? <AppButton title={syncing ? 'Verifying…' : 'Reconnect and sync'} compact secondary onPress={() => void syncNow()} /> : null}
       {online && pending.length > 0 && onlineAuthenticated ? <AppButton title={syncing ? 'Syncing…' : 'Retry sync'} compact secondary onPress={() => void syncNow()} /> : null}
     </View>
   );

@@ -48,7 +48,7 @@ async function sendMutation(mutation: OfflineMutation): Promise<unknown> {
 }
 
 export function OfflineSyncProvider({ children }: React.PropsWithChildren) {
-  const { user, onlineAuthenticated, refresh } = useAuth();
+  const { user, onlineAuthenticated, offlineUnlocked, reauthenticateOffline, refresh } = useAuth();
   const [online, setOnline] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -95,10 +95,11 @@ export function OfflineSyncProvider({ children }: React.PropsWithChildren) {
 
   const syncNow = useCallback((): Promise<void> => {
     if (syncPromise.current) return syncPromise.current;
-    if (!loaded.current || !online || !onlineAuthenticated || !user) return Promise.resolve();
+    if (!loaded.current || !online || !user || (!onlineAuthenticated && !offlineUnlocked)) return Promise.resolve();
 
     setSyncing(true);
     const task = (async () => {
+      if (!onlineAuthenticated && !(await reauthenticateOffline())) return;
       const attempted = new Set<string>();
       while (true) {
         const next = [...mutationsRef.current]
@@ -132,11 +133,19 @@ export function OfflineSyncProvider({ children }: React.PropsWithChildren) {
       setSyncing(false);
     });
     return task;
-  }, [online, onlineAuthenticated, user, updateMutation, refresh]);
+  }, [online, onlineAuthenticated, offlineUnlocked, reauthenticateOffline, user, updateMutation, refresh]);
 
   useEffect(() => {
-    if (loaded.current && online && onlineAuthenticated && user) void syncNow();
-  }, [loaded, online, onlineAuthenticated, user?.id, mutations, syncNow, user]);
+    if (loaded.current && online && user && (onlineAuthenticated || offlineUnlocked)) void syncNow();
+  }, [loaded, online, onlineAuthenticated, offlineUnlocked, user?.id, mutations, syncNow, user]);
+
+  useEffect(() => {
+    if (!loaded.current || !online || onlineAuthenticated || !offlineUnlocked || !user) return undefined;
+    // NetInfo can stay "online" while the API host is recovering. Retry server
+    // authentication periodically so queued changes do not depend on a new network event.
+    const retry = setInterval(() => { void syncNow(); }, 15_000);
+    return () => clearInterval(retry);
+  }, [online, onlineAuthenticated, offlineUnlocked, user?.id, syncNow, user]);
 
   const submit = useCallback(async <T,>(operation: OfflineOperation, payload: Record<string, unknown>): Promise<SyncSubmission<T>> => {
     if (!user) throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in again before saving this change.');
@@ -151,8 +160,7 @@ export function OfflineSyncProvider({ children }: React.PropsWithChildren) {
       attempts: 0,
     };
     await commit([...mutationsRef.current, mutation]);
-    if (online && onlineAuthenticated) await syncNow();
-    else if (online) await syncNow();
+    if (online) await syncNow();
 
     const saved = mutationsRef.current.find((item) => item.id === mutation.id) ?? mutation;
     if (saved.state === 'REJECTED') {
