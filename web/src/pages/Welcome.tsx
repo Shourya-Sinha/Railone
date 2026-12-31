@@ -23,10 +23,12 @@ function WelcomeBrand() {
       <div className="flex items-center gap-2.5">
         <LogoMark className="size-11 drop-shadow-sm" />
         <span className="flex items-baseline text-[27px] leading-none tracking-tight text-brand-900 sm:text-[30px]">
-          <span className="font-light">Railway</span><span className="font-black">One</span><span className="ml-1.5 text-lg font-extrabold text-saffron-500">Pro</span>
+          <span className="font-light">RailOne</span>
+        
+        {/* <span className="font-black">One</span> */}
         </span>
       </div>
-      <span className="text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">Demo prototype</span>
+      {/* <span className="text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">Demo prototype</span> */}
     </div>
   );
 }
