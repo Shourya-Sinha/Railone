@@ -9,11 +9,12 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../AuthContext', () => ({
   useAuth: () => ({
-    user: { name: 'Demo User', walletBalancePaise: 2300 },
+    user: { id: 'user-1', name: 'Demo User', walletBalancePaise: 2300 },
     logout: jest.fn(async () => undefined),
     refresh: jest.fn(async () => undefined),
   }),
 }));
+jest.mock('../OfflineSyncContext', () => ({ useOfflineSync: () => ({ mutations: [] }) }));
 
 function findPressable(renderer: ReactTestRenderer.ReactTestRenderer, label: (value: string) => boolean) {
   const match = renderer.root.findAll((node) => node.props.accessibilityRole === 'button' && label(String(node.props.accessibilityLabel ?? '')))[0];

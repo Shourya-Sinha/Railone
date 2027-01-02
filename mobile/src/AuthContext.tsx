@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import CookieManager from '@preeternal/react-native-cookie-manager';
 import { api, ApiError, isTemporaryApiFailure } from './api';
 import { clearOfflineMpin, readOfflineMpin, saveOfflineMpin, verifyOfflineMpin } from './offlineAuth';
+import { writeCachedWalletBalance } from './offlineQueue';
 import { getApiBaseUrl, initializeApiConfig } from './config';
 import type { User } from './types';
 
@@ -68,6 +69,7 @@ async function persistUser(user: User | null) {
   // This cache only restores a local UI identity. It contains no password or session token and
   // never authorizes a server request; queue sync waits for a successful /auth/me response.
   await AsyncStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+  await writeCachedWalletBalance(user.id, user.walletBalancePaise).catch(() => undefined);
 }
 
 async function persistRememberedAccount(account: RememberedAccount | null) {

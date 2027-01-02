@@ -16,7 +16,7 @@ const FAQS: Faq[] = [
   { topic: 'tickets', question: 'How long is a platform pass valid?', answer: 'The simulated platform pass is valid for two hours from payment and cannot be cancelled. It is not valid for entry to railway premises.' },
   { topic: 'payments', question: 'How do I test a successful payment?', answer: 'Use the test wallet, success@demoupi, or card 4111 1111 1111 1111 with a future expiry and any three-digit CVV. No real payment gateway is contacted.' },
   { topic: 'payments', question: 'How do I test a declined payment?', answer: 'Use fail@demoupi or card 4000 0000 0000 0002. The booking remains pending until the prototype payment hold expires.' },
-  { topic: 'payments', question: 'Can I add test wallet credits?', answer: 'Yes. Use Wallet → Add test credits. The test wallet accepts ₹100–₹10,000 per simulated top-up. Credits have no monetary value and cannot be withdrawn.' },
+  { topic: 'payments', question: 'Can I add test wallet credits?', answer: 'Yes. Online top-ups use the simulated payment flow; offline demo top-ups are saved only on this device and never update the server wallet. Both accept ₹100–₹10,000 per top-up. Credits have no monetary value, cannot be withdrawn, and device-only credits cannot pay an online booking.' },
   { topic: 'refunds', question: 'How do cancellation refunds work?', answer: 'A confirmed unreserved test booking may be cancelled before its validity ends. A prototype clerkage amount is deducted and the remaining test credits are added to the test wallet. No real money is involved.' },
 ];
 const CATEGORIES: SupportRequest['category'][] = ['BOOKING', 'PAYMENT', 'REFUND', 'ACCOUNT', 'FEEDBACK', 'OTHER'];

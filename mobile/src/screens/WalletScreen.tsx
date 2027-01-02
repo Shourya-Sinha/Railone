@@ -3,6 +3,13 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Pressable, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { api, messageOf } from '../api';
+import { useAuth } from '../AuthContext';
+import {
+  getOfflineDemoWalletCreditTotalPaise, getOfflineWalletReservationPaise,
+  readCachedWalletBalance, readOfflineDemoWalletCredits, writeCachedWalletBalance,
+  type OfflineDemoWalletCredit,
+} from '../offlineQueue';
+import { useOfflineSync } from '../OfflineSyncContext';
 import type { PageMeta, RootStackParamList, Transaction } from '../types';
 import { AppButton, COLORS, formatDateTime, Loading, Money, Muted, Notice, Page, Panel, SectionTitle } from '../ui';
 
@@ -18,29 +25,50 @@ function transactionTitle(transaction: Transaction) {
 
 export function WalletScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { user } = useAuth();
+  const { mutations } = useOfflineSync();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [balance, setBalance] = useState<number | null>(null);
+  const [offlineCredits, setOfflineCredits] = useState<OfflineDemoWalletCredit[]>([]);
+  const [balance, setBalance] = useState<number | null>(user?.walletBalancePaise ?? null);
+  const [balanceCached, setBalanceCached] = useState(false);
   const [filter, setFilter] = useState<'' | Transaction['type']>('');
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const offlineCreditsPaise = getOfflineDemoWalletCreditTotalPaise(offlineCredits);
+  const totalBalancePaise = balance === null ? null : balance + offlineCreditsPaise;
+  const reservedPaise = user && totalBalancePaise !== null
+    ? getOfflineWalletReservationPaise(mutations, user.id, totalBalancePaise)
+    : 0;
+  const availablePaise = totalBalancePaise === null ? null : Math.max(0, totalBalancePaise - reservedPaise);
 
   const load = async (requestedPage = 1, append = false) => {
     if (append) setLoadingMore(true); else setLoading(true);
+    const localCredits = user ? await readOfflineDemoWalletCredits(user.id).catch(() => []) : [];
+    setOfflineCredits(localCredits);
     const params = new URLSearchParams({ page: String(requestedPage), pageSize: '10' });
     if (filter) params.set('type', filter);
     try {
       const response = await api<{ balancePaise: number; transactions: Transaction[]; meta: PageMeta }>(`/wallet?${params.toString()}`);
       setBalance(response.balancePaise);
+      setBalanceCached(false);
+      if (user) await writeCachedWalletBalance(user.id, response.balancePaise).catch(() => undefined);
       setTransactions((current) => append ? [...current, ...response.transactions] : response.transactions);
       setMeta(response.meta);
       setError('');
-    } catch (reason) { setError(messageOf(reason)); }
+    } catch (reason) {
+      const cached = user ? await readCachedWalletBalance(user.id).catch(() => null) : null;
+      if (cached) {
+        setBalance(cached.balancePaise);
+        setBalanceCached(true);
+        setError('');
+      } else setError(messageOf(reason));
+    }
     finally { setLoading(false); setLoadingMore(false); }
   };
-  useFocusEffect(React.useCallback(() => { setPage(1); void load(1); }, [filter]));
+  useFocusEffect(React.useCallback(() => { setPage(1); void load(1); }, [filter, user?.id]));
   useEffect(() => { if (page > 1) void load(page, true); }, [page]);
 
   return <Page topSafeArea={false} refreshing={loading}>
@@ -48,10 +76,18 @@ export function WalletScreen() {
     <Notice tone="warning">Test credits have no monetary value, cannot be withdrawn and are not real funds. No payment gateway is contacted.</Notice>
     <Panel style={{ backgroundColor: '#0A3E78', borderColor: '#0A3E78' }}>
       <Text style={{ color: '#CFE1FF', fontSize: 12, fontWeight: '800' }}>AVAILABLE TEST BALANCE</Text>
-      {balance == null ? <Loading label="Loading balance" /> : <Money paise={balance} large />}
+      {availablePaise == null ? <Loading label="Loading balance" /> : <Money paise={availablePaise} large />}
+      {reservedPaise > 0 ? <Text style={{ color: '#CFE1FF', fontSize: 11 }}>₹{(reservedPaise / 100).toFixed(2)} held locally for pending booking estimates. Nothing is charged until online payment.</Text> : null}
+      {offlineCreditsPaise > 0 ? <Text style={{ color: '#CFE1FF', fontSize: 11 }}>Includes ₹{(offlineCreditsPaise / 100).toFixed(2)} of device-only offline demo credits. They are not in the server wallet and cannot pay online bookings.</Text> : null}
+      {balanceCached ? <Text style={{ color: '#CFE1FF', fontSize: 11 }}>Showing the last saved wallet balance. It may be out of date.</Text> : null}
       <Text style={{ color: '#CFE1FF', fontSize: 11 }}>Wallet credits are only stored as non-monetary prototype data.</Text>
       <AppButton title="Add Money" onPress={() => navigation.navigate('WalletTopup')} />
     </Panel>
+    {offlineCredits.length ? <Panel>
+      <SectionTitle>Offline demo top-ups · this device only</SectionTitle>
+      {offlineCredits.slice().reverse().map((credit) => <View key={credit.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><Muted>{formatDateTime(credit.createdAt)}</Muted><Money paise={credit.amountPaise} /></View>)}
+      <Muted>These simulated credits are not synchronized to the server.</Muted>
+    </Panel> : null}
     <SectionTitle>Transaction history</SectionTitle>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
       {FILTERS.map(([value, label]) => <Pressable key={value} onPress={() => { setFilter(value); setPage(1); }} style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 18, backgroundColor: filter === value ? COLORS.brand : 'white' }}><Text style={{ color: filter === value ? 'white' : COLORS.ink, fontSize: 11, fontWeight: '800' }}>{label}</Text></Pressable>)}

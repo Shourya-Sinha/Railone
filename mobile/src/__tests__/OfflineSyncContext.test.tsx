@@ -5,7 +5,10 @@ import NetInfo from '@react-native-community/netinfo';
 import { api } from '../api';
 import { useAuth } from '../AuthContext';
 import { OfflineSyncProvider, useOfflineSync } from '../OfflineSyncContext';
-import { writeOfflineMutations, type OfflineMutation } from '../offlineQueue';
+import {
+  addOfflineDemoWalletCredit, MAX_PENDING_OFFLINE_BOOKINGS, readOfflineMutations,
+  writeCachedWalletBalance, writeOfflineMutations, type OfflineMutation,
+} from '../offlineQueue';
 import type { User } from '../types';
 
 jest.mock('../AuthContext', () => ({ useAuth: jest.fn() }));
@@ -124,5 +127,130 @@ describe('offline sync after local mPIN unlock', () => {
     });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(currentSync?.mutations.find((item) => item.id === mutation.id)?.state).toBe('SYNCED');
+  });
+
+  it('accepts more than 100 affordable offline booking drafts without any server sync', async () => {
+    const fundedUser = { ...user, walletBalancePaise: 20_000 };
+    mockedUseAuth.mockReturnValue({
+      user: fundedUser,
+      onlineAuthenticated: false,
+      offlineUnlocked: true,
+      reauthenticateOffline: jest.fn(async () => true),
+      refresh: jest.fn(async () => undefined),
+    } as unknown as ReturnType<typeof useAuth>);
+    await writeCachedWalletBalance(user.id, 20_000);
+
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<OfflineSyncProvider><CaptureSync /></OfflineSyncProvider>);
+    });
+
+    await ReactTestRenderer.act(async () => {
+      expect(MAX_PENDING_OFFLINE_BOOKINGS).toBeGreaterThanOrEqual(100);
+      for (let index = 0; index < 100; index += 1) {
+        await currentSync!.submit('BOOKING_UNRESERVED', {
+          from: 'BKG', to: 'PNBE', journeyDate: '2026-12-17', trainType: 'EXPRESS', adults: 1, children: 0,
+        }, { estimatedTotalPaise: 100 });
+      }
+    });
+
+    await ReactTestRenderer.act(async () => {
+      await currentSync!.submit('BOOKING_PLATFORM', { station: 'BKG', persons: 1 }, { estimatedTotalPaise: 100 });
+    });
+    const saved = await readOfflineMutations();
+    expect(saved).toHaveLength(101);
+    expect(saved.filter((item) => item.state === 'PENDING')).toHaveLength(101);
+    expect(saved.every((item) => item.localEstimatedTotalPaise === 100)).toBe(true);
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('subtracts pending draft estimates from the cached wallet before accepting another booking', async () => {
+    const fundedUser = { ...user, walletBalancePaise: 250 };
+    mockedUseAuth.mockReturnValue({
+      user: fundedUser,
+      onlineAuthenticated: false,
+      offlineUnlocked: true,
+      reauthenticateOffline: jest.fn(async () => true),
+      refresh: jest.fn(async () => undefined),
+    } as unknown as ReturnType<typeof useAuth>);
+    await writeCachedWalletBalance(user.id, 250);
+
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<OfflineSyncProvider><CaptureSync /></OfflineSyncProvider>);
+    });
+
+    await ReactTestRenderer.act(async () => {
+      await currentSync!.submit('BOOKING_UNRESERVED', { from: 'BKG', to: 'PNBE' }, { estimatedTotalPaise: 150 });
+    });
+    let insufficientError: unknown;
+    await ReactTestRenderer.act(async () => {
+      try {
+        await currentSync!.submit('BOOKING_PLATFORM', { station: 'BKG' }, { estimatedTotalPaise: 101 });
+      } catch (error) { insufficientError = error; }
+    });
+    expect(insufficientError).toMatchObject({ code: 'OFFLINE_INSUFFICIENT_BALANCE' });
+    expect(await readOfflineMutations()).toHaveLength(1);
+
+    await ReactTestRenderer.act(async () => {
+      await currentSync!.submit('BOOKING_PLATFORM', { station: 'BKG' }, { estimatedTotalPaise: 100 });
+    });
+    let emptyError: unknown;
+    await ReactTestRenderer.act(async () => {
+      try {
+        await currentSync!.submit('BOOKING_PLATFORM', { station: 'BKG' }, { estimatedTotalPaise: 1 });
+      } catch (error) { emptyError = error; }
+    });
+    expect(emptyError).toMatchObject({ code: 'OFFLINE_WALLET_EMPTY' });
+    expect(await readOfflineMutations()).toHaveLength(2);
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('counts local offline demo credits toward draft affordability without syncing them', async () => {
+    await writeCachedWalletBalance(user.id, 0);
+    await addOfflineDemoWalletCredit(user.id, 10_000, 0);
+
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<OfflineSyncProvider><CaptureSync /></OfflineSyncProvider>);
+    });
+    await ReactTestRenderer.act(async () => {
+      await currentSync!.submit('BOOKING_PLATFORM', { station: 'BKG', persons: 1 }, { estimatedTotalPaise: 10_000 });
+    });
+
+    const queued = await readOfflineMutations();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({ operation: 'BOOKING_PLATFORM', localEstimatedTotalPaise: 10_000, state: 'PENDING' });
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('requires a saved fare and a non-empty cached wallet for offline drafts', async () => {
+    const fundedUser = { ...user, walletBalancePaise: 500 };
+    mockedUseAuth.mockReturnValue({
+      user: fundedUser,
+      onlineAuthenticated: false,
+      offlineUnlocked: true,
+      reauthenticateOffline: jest.fn(async () => true),
+      refresh: jest.fn(async () => undefined),
+    } as unknown as ReturnType<typeof useAuth>);
+    await writeCachedWalletBalance(user.id, 500);
+
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<OfflineSyncProvider><CaptureSync /></OfflineSyncProvider>);
+    });
+
+    let fareError: unknown;
+    await ReactTestRenderer.act(async () => {
+      try { await currentSync!.submit('BOOKING_UNRESERVED', { from: 'BKG', to: 'PNBE' }); }
+      catch (error) { fareError = error; }
+    });
+    expect(fareError).toMatchObject({ code: 'OFFLINE_FARE_UNAVAILABLE' });
+    expect(await readOfflineMutations()).toHaveLength(0);
+
+    await writeCachedWalletBalance(user.id, 0);
+    let walletError: unknown;
+    await ReactTestRenderer.act(async () => {
+      try { await currentSync!.submit('BOOKING_UNRESERVED', { from: 'BKG', to: 'PNBE' }, { estimatedTotalPaise: 50 }); }
+      catch (error) { walletError = error; }
+    });
+    expect(walletError).toMatchObject({ code: 'OFFLINE_WALLET_EMPTY' });
+    expect(await readOfflineMutations()).toHaveLength(0);
   });
 });

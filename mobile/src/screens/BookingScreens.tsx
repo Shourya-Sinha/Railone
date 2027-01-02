@@ -9,9 +9,10 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { api, isTemporaryApiFailure, messageOf } from '../api';
 import { useOfflineSync } from '../OfflineSyncContext';
 import {
-  readCachedBookingResponse, readCachedStations, writeCachedBookingResponse, writeCachedStations,
-  type OfflineMutation,
+  readCachedBookingResponse, readCachedFareQuote, readCachedStations, writeCachedBookingResponse, writeCachedFareQuote,
+  writeCachedWalletBalance, writeCachedStations, type OfflineMutation,
 } from '../offlineQueue';
+import { repriceCachedFare } from '../offlineFare';
 import { useAuth } from '../AuthContext';
 import { TicketCard } from '../components/TicketCard';
 import type { Booking, BookingDetailsResponse, FareQuote, PageMeta, PaymentInput, RootStackParamList, Station, TrainSearch, TrainType } from '../types';
@@ -359,6 +360,7 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   const [fare, setFare] = useState<FareQuote | null>(null);
   const [fareLoading, setFareLoading] = useState(false);
   const [quoteUnavailable, setQuoteUnavailable] = useState(false);
+  const [usingCachedFare, setUsingCachedFare] = useState(false);
   const [agree, setAgree] = useState(false);
   const [concessionOpted, setConcessionOpted] = useState(false);
   const [otherTrainTypesVisible, setOtherTrainTypesVisible] = useState(false);
@@ -403,18 +405,34 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
     }
 
     let alive = true;
+    const fareKey = { type: 'UNRESERVED' as const, from: from.code, to: to.code, trainType };
     setFare(null);
     setFareLoading(true);
     setQuoteUnavailable(false);
+    setUsingCachedFare(false);
     setError('');
     void api<{ quote: FareQuote }>('/fares/quote', {
       method: 'POST', body: { type: 'UNRESERVED', from: from.code, to: to.code, journeyDate: date, trainType, adults, children },
     })
-      .then((response) => { if (alive) setFare(response.quote); })
-      .catch((reason) => {
+      .then((response) => {
+        if (alive) setFare(response.quote);
+        void writeCachedFareQuote(fareKey, response.quote).catch(() => undefined);
+      })
+      .catch(async (reason) => {
         if (!alive) return;
-        setError(messageOf(reason));
-        setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+        const cached = !online || isTemporaryApiFailure(reason)
+          ? await readCachedFareQuote(fareKey).catch(() => null)
+          : null;
+        if (!alive) return;
+        if (cached) {
+          setFare(repriceCachedFare(cached, adults, children));
+          setQuoteUnavailable(false);
+          setUsingCachedFare(true);
+          setError('');
+        } else {
+          setError(messageOf(reason));
+          setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+        }
       })
       .finally(() => { if (alive) setFareLoading(false); });
 
@@ -422,21 +440,21 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   }, [step, from, to, date, trainType, adults, children, totalPassengers, online]);
 
   const createBooking = async () => {
-    if (!from || !to || (!fare && !quoteUnavailable && online) || !agree) return;
+    if (!from || !to || (!fare && !(online && quoteUnavailable)) || !agree) return;
     setBusy(true); setError(''); setInfo('');
     try {
       const result = await submit<{ booking: Booking }>('BOOKING_UNRESERVED', {
         from: from.code, to: to.code, journeyDate: date, trainType, adults, children,
-      });
+      }, { estimatedTotalPaise: fare?.totalPaise });
       if (result.state === 'SYNCED') navigation.navigate('Checkout', { bookingId: result.data.booking.id });
       else setInfo('Saved on this device as a Pending sync draft. It is not a ticket; the server must accept it before online payment is available.');
     } catch (reason) { setError(messageOf(reason)); }
     finally { setBusy(false); }
   };
 
-  const changed = (update: () => void) => { update(); setFare(null); setQuoteUnavailable(false); setAgree(false); setFareBreakdownVisible(false); setError(''); setInfo(''); };
+  const changed = (update: () => void) => { update(); setFare(null); setQuoteUnavailable(false); setUsingCachedFare(false); setAgree(false); setFareBreakdownVisible(false); setError(''); setInfo(''); };
   const bookNow = () => {
-    if (!fare && !quoteUnavailable && online) return;
+    if (!fare && !(online && quoteUnavailable)) return;
     if (!agree) {
       setError('Please acknowledge that this is a simulated prototype booking.');
       return;
@@ -544,7 +562,7 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
   }
 
   if (step === 'passengers' && from && to) {
-    const canBookNow = !!fare || quoteUnavailable || !online;
+    const canBookNow = !!fare || (online && quoteUnavailable);
     return (
       <View style={{ flex: 1, backgroundColor: 'white' }}>
         <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: '#0867F5' }}>
@@ -682,7 +700,7 @@ export function JourneyScreen({ focused = false }: { focused?: boolean } = {}) {
                 <Pressable accessibilityRole="button" accessibilityLabel="Close fare breakdown" onPress={() => setFareBreakdownVisible(false)} style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' }}><X size={18} color="#334155" /></Pressable>
               </View>
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
-                {fare ? <FarePanel fare={fare} warning="This is an indicative prototype estimate, not a railway quote." /> : fareLoading ? <Loading label="Calculating fare…" /> : <Notice tone="warning">The fare server will validate this route when the pending draft syncs.</Notice>}
+                {fare ? <FarePanel fare={fare} warning={usingCachedFare ? 'Saved demo estimate from a previous connection. The server recalculates the fare before payment.' : 'This is an indicative prototype estimate, not a railway quote.'} /> : fareLoading ? <Loading label="Calculating fare…" /> : <Notice tone="warning">{online ? 'No saved estimate is available. The server will validate and calculate the amount before payment.' : 'No saved estimate is available. Connect once and estimate this route before going offline so wallet affordability can be checked.'}</Notice>}
               </ScrollView>
             </View>
           </View>
@@ -730,6 +748,7 @@ export function PlatformScreen() {
   const [persons, setPersons] = useState(1);
   const [fare, setFare] = useState<FareQuote | null>(null);
   const [quoteUnavailable, setQuoteUnavailable] = useState(false);
+  const [usingCachedFare, setUsingCachedFare] = useState(false);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -738,21 +757,32 @@ export function PlatformScreen() {
 
   const estimate = async () => {
     if (!station) return;
-    setBusy(true); setError(''); setInfo(''); setQuoteUnavailable(false);
+    const fareKey = { type: 'PLATFORM' as const, station: station.code };
+    setBusy(true); setError(''); setInfo(''); setQuoteUnavailable(false); setUsingCachedFare(false);
     try {
       const response = await api<{ quote: FareQuote }>('/fares/quote', { method: 'POST', body: { type: 'PLATFORM', station: station.code, persons } });
       setFare(response.quote);
+      void writeCachedFareQuote(fareKey, response.quote).catch(() => undefined);
     } catch (reason) {
-      setError(messageOf(reason));
-      setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+      const cached = !online || isTemporaryApiFailure(reason)
+        ? await readCachedFareQuote(fareKey).catch(() => null)
+        : null;
+      if (cached) {
+        setFare(repriceCachedFare(cached, persons, 0));
+        setUsingCachedFare(true);
+        setError('');
+      } else {
+        setError(messageOf(reason));
+        setQuoteUnavailable(!online || isTemporaryApiFailure(reason));
+      }
     }
     finally { setBusy(false); }
   };
   const create = async () => {
-    if (!station || !agree) return;
+    if (!station || !agree || (!fare && !online)) return;
     setBusy(true); setError(''); setInfo('');
     try {
-      const result = await submit<{ booking: Booking }>('BOOKING_PLATFORM', { station: station.code, persons });
+      const result = await submit<{ booking: Booking }>('BOOKING_PLATFORM', { station: station.code, persons }, { estimatedTotalPaise: fare?.totalPaise });
       if (result.state === 'SYNCED') navigation.navigate('Checkout', { bookingId: result.data.booking.id });
       else setInfo('Saved on this device as a Pending sync draft. It is not a ticket; wait for server acceptance before online payment.');
     } catch (reason) { setError(messageOf(reason)); }
@@ -765,21 +795,21 @@ export function PlatformScreen() {
       <Notice tone="warning">{PROTOTYPE_NOTICE}</Notice>
       <Panel>
         {stationError ? <Notice tone="error">{stationError}</Notice> : null}
-        <StationPicker label="Station" stations={stations} selected={station} onSelect={(value) => { setStation(value); setFare(null); setQuoteUnavailable(false); setAgree(false); setInfo(''); }} />
-        <Counter label="Visitors" value={persons} min={1} max={4} onChange={(value) => { setPersons(value); setFare(null); setQuoteUnavailable(false); setAgree(false); setInfo(''); }} />
+        <StationPicker label="Station" stations={stations} selected={station} onSelect={(value) => { setStation(value); setFare(null); setQuoteUnavailable(false); setUsingCachedFare(false); setAgree(false); setInfo(''); }} />
+        <Counter label="Visitors" value={persons} min={1} max={4} onChange={(value) => { setPersons(value); setFare(null); setQuoteUnavailable(false); setUsingCachedFare(false); setAgree(false); setInfo(''); }} />
         <Notice>Prototype rule: simulated platform pass is valid for two hours after payment and cannot be cancelled.</Notice>
         <AppButton title="Estimate test charge" onPress={() => void estimate()} loading={busy} disabled={!station} />
       </Panel>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {fare ? <FarePanel fare={fare} warning={!online || !onlineAuthenticated ? 'This cached estimate is not an approved fare for a pending draft. The server will validate the station and calculate the current amount after sync.' : 'Indicative prototype estimate only; this is not a railway quote.'} /> : null}
-      {!fare && (quoteUnavailable || !online) ? <Notice tone="warning">No fare quote is available offline. Save a Pending sync draft; the server will validate it and set the amount before payment is available.</Notice> : null}
+      {fare ? <FarePanel fare={fare} warning={usingCachedFare ? 'Saved demo estimate from a previous connection. The server recalculates the fare before payment.' : !online || !onlineAuthenticated ? 'This estimate is for a pending draft. The server validates the station and amount before payment.' : 'Indicative prototype estimate only; this is not a railway quote.'} /> : null}
+      {!fare && (quoteUnavailable || !online) ? <Notice tone="warning">{online ? 'No saved estimate is available. If you save a request now, the server validates the station and amount before payment.' : 'Offline booking needs a saved fare estimate to check wallet affordability. Connect once, estimate this station, then you can save multiple drafts without syncing between them.'}</Notice> : null}
       {fare || quoteUnavailable || !online ? <Panel>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agree }} onPress={() => setAgree((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
           <View style={{ height: 22, width: 22, borderWidth: 2, borderRadius: 6, borderColor: agree ? COLORS.brand : COLORS.line, backgroundColor: agree ? COLORS.brand : 'white', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'white', fontWeight: '900' }}>{agree ? '✓' : ''}</Text></View>
           <Text style={{ flex: 1, color: COLORS.ink, fontSize: 13, fontWeight: '700' }}>I understand this is a simulated platform pass.</Text>
         </Pressable>
         {info ? <Notice tone="warning">{info}</Notice> : null}
-        <AppButton title={fare && online && onlineAuthenticated ? 'Continue to test checkout' : 'Save Pending sync draft'} onPress={() => void create()} loading={busy} disabled={!agree} />
+        <AppButton title={fare && online && onlineAuthenticated ? 'Continue to test checkout' : 'Save Pending sync draft'} onPress={() => void create()} loading={busy} disabled={!agree || (!fare && !online)} />
       </Panel> : null}
     </Page>
   );
@@ -811,7 +841,10 @@ export function CheckoutScreen() {
         api<{ balancePaise: number }>('/wallet?pageSize=1').catch(() => null),
       ]);
       setBooking(bookingResponse.booking);
-      if (walletResponse) setWalletPaise(walletResponse.balancePaise);
+      if (walletResponse) {
+        setWalletPaise(walletResponse.balancePaise);
+        if (user) await writeCachedWalletBalance(user.id, walletResponse.balancePaise).catch(() => undefined);
+      }
       setError('');
     } catch (reason) { setError(messageOf(reason)); }
     finally { if (showSpinner) setBusy(false); }
@@ -1127,6 +1160,7 @@ function OfflineBookingCard({ item, onOpen }: { item: OfflineMutation; onOpen: (
     <Panel>
       <Text style={{ color: COLORS.brandDark, fontWeight: '900' }}>{status}</Text>
       <Muted>{title}</Muted>
+      {typeof item.localEstimatedTotalPaise === 'number' ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Muted>Saved fare estimate · not charged offline</Muted><Money paise={item.localEstimatedTotalPaise} /></View> : null}
       <Notice tone={item.state === 'REJECTED' ? 'error' : 'warning'}>{message}</Notice>
       {item.state === 'SYNCED' && item.serverBookingId ? <AppButton title="Open pending-payment booking" compact onPress={onOpen} /> : null}
     </Panel>

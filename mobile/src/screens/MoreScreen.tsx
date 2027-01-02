@@ -7,6 +7,11 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../AuthContext';
+import { useOfflineSync } from '../OfflineSyncContext';
+import {
+  getOfflineDemoWalletCreditTotalPaise, getOfflineWalletReservationPaise,
+  readOfflineDemoWalletCredits,
+} from '../offlineQueue';
 import { WalletTopupScreen } from './WalletTopupScreen';
 import type { RootStackParamList } from '../types';
 
@@ -33,9 +38,11 @@ type MoreScreenProps = {
 export function MoreScreen({ visible = false, onClose = () => undefined, onToggleServices }: MoreScreenProps) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, logout } = useAuth();
+  const { mutations } = useOfflineSync();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [topupVisible, setTopupVisible] = useState(false);
+  const [offlineDemoCreditsPaise, setOfflineDemoCreditsPaise] = useState(0);
   const panelWidth = Math.min(width * 0.78, 460);
   const slideX = useRef(new Animated.Value(panelWidth)).current;
 
@@ -79,10 +86,23 @@ export function MoreScreen({ visible = false, onClose = () => undefined, onToggl
     void Share.share({ message: 'RailwayOne Pro is a railway booking prototype. All journeys, fares, tickets and payments are simulated.' }).catch(() => undefined);
   };
 
-  const closeTopup = useCallback(() => setTopupVisible(false), []);
+  const refreshOfflineDemoCredits = useCallback(async () => {
+    if (!user?.id) { setOfflineDemoCreditsPaise(0); return; }
+    const credits = await readOfflineDemoWalletCredits(user.id).catch(() => []);
+    setOfflineDemoCreditsPaise(getOfflineDemoWalletCreditTotalPaise(credits));
+  }, [user?.id]);
+  useEffect(() => { void refreshOfflineDemoCredits(); }, [refreshOfflineDemoCredits]);
+
+  const closeTopup = useCallback(() => {
+    setTopupVisible(false);
+    void refreshOfflineDemoCredits();
+  }, [refreshOfflineDemoCredits]);
   const openWallet = () => setTopupVisible(true);
   const signOut = () => closeDrawer(() => { void logout(); });
-  const amountPaise = user?.walletBalancePaise ?? 0;
+  const serverBalancePaise = user?.walletBalancePaise ?? 0;
+  const totalBalancePaise = serverBalancePaise + offlineDemoCreditsPaise;
+  const reservedPaise = user ? getOfflineWalletReservationPaise(mutations, user.id, totalBalancePaise) : 0;
+  const amountPaise = Math.max(0, totalBalancePaise - reservedPaise);
   const formattedWalletBalance = `₹ ${(amountPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
@@ -101,7 +121,7 @@ export function MoreScreen({ visible = false, onClose = () => undefined, onToggl
 
             <Pressable accessibilityRole="button" accessibilityLabel={`R-Wallet balance ${formattedWalletBalance}. Add Money`} onPress={openWallet} style={{ minHeight: 73, flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 10, marginTop: 29, paddingHorizontal: 10, borderRadius: 40, backgroundColor: LIGHT_PURPLE }}>
               <View style={{ width: 39, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#DCD8FF' }}><Wallet size={27} color={PURPLE} fill={PURPLE} strokeWidth={1.6} /></View>
-              <View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: '#66656F', fontSize: 13 }}>R-Wallet</Text><Text style={{ color: '#111116', fontSize: 18, fontWeight: '900', marginTop: 1 }}>{formattedWalletBalance}</Text></View>
+              <View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: '#66656F', fontSize: 13 }}>R-Wallet · available</Text><Text style={{ color: '#111116', fontSize: 18, fontWeight: '900', marginTop: 1 }}>{formattedWalletBalance}</Text>{offlineDemoCreditsPaise > 0 ? <Text style={{ color: '#66656F', fontSize: 10 }}>Includes device-only demo credits</Text> : null}</View>
               <View style={{ minWidth: 113, height: 46, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center', borderRadius: 25, backgroundColor: '#0867F5' }}><Text style={{ color: 'white', fontSize: 16, fontWeight: '600' }}>Add Money</Text></View>
             </Pressable>
 
@@ -122,7 +142,7 @@ export function MoreScreen({ visible = false, onClose = () => undefined, onToggl
             </View>
           </ScrollView>
         </Animated.View>
-        {topupVisible ? <WalletTopupScreen onClose={closeTopup} /> : null}
+        {topupVisible ? <WalletTopupScreen onClose={closeTopup} onWalletUpdated={() => void refreshOfflineDemoCredits()} /> : null}
       </View>
     </Modal>
   );

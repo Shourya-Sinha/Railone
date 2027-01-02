@@ -3,7 +3,9 @@ import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 import { ApiError, api, isTemporaryApiFailure } from './api';
 import { useAuth } from './AuthContext';
 import {
-  createMutationId, readOfflineMutations, writeOfflineMutations,
+  countPendingOfflineBookings, createMutationId, getOfflineDemoWalletCreditTotalPaise,
+  getOfflineWalletReservationPaise, MAX_PENDING_OFFLINE_BOOKINGS, readCachedWalletBalance,
+  readOfflineDemoWalletCredits, readOfflineMutations, writeOfflineMutations,
   type OfflineMutation, type OfflineOperation,
 } from './offlineQueue';
 
@@ -11,13 +13,17 @@ export type SyncSubmission<T = unknown> =
   | { state: 'SYNCED'; data: T; mutation: OfflineMutation }
   | { state: 'PENDING'; mutation: OfflineMutation };
 
+export interface OfflineSubmitOptions {
+  estimatedTotalPaise?: number;
+}
+
 interface OfflineSyncValue {
   online: boolean;
   onlineAuthenticated: boolean;
   syncing: boolean;
   revision: number;
   mutations: OfflineMutation[];
-  submit: <T = unknown>(operation: OfflineOperation, payload: Record<string, unknown>) => Promise<SyncSubmission<T>>;
+  submit: <T = unknown>(operation: OfflineOperation, payload: Record<string, unknown>, options?: OfflineSubmitOptions) => Promise<SyncSubmission<T>>;
   syncNow: () => Promise<void>;
   dismiss: (id: string) => Promise<void>;
 }
@@ -58,6 +64,7 @@ export function OfflineSyncProvider({ children }: React.PropsWithChildren) {
   const loadPromise = useRef<Promise<void> | null>(null);
   const syncPromise = useRef<Promise<void> | null>(null);
   const writes = useRef<Promise<void>>(Promise.resolve());
+  const submitQueue = useRef<Promise<void>>(Promise.resolve());
 
   const commit = useCallback((next: OfflineMutation[]) => {
     mutationsRef.current = next;
@@ -147,27 +154,74 @@ export function OfflineSyncProvider({ children }: React.PropsWithChildren) {
     return () => clearInterval(retry);
   }, [online, onlineAuthenticated, offlineUnlocked, user?.id, syncNow, user]);
 
-  const submit = useCallback(async <T,>(operation: OfflineOperation, payload: Record<string, unknown>): Promise<SyncSubmission<T>> => {
-    if (!user) throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in again before saving this change.');
-    await ensureLoaded();
-    const mutation: OfflineMutation = {
-      id: createMutationId(),
-      userId: user.id,
-      operation,
-      payload,
-      createdAt: new Date().toISOString(),
-      state: 'PENDING',
-      attempts: 0,
-    };
-    await commit([...mutationsRef.current, mutation]);
-    if (online) await syncNow();
+  const submit = useCallback(<T,>(operation: OfflineOperation, payload: Record<string, unknown>, options: OfflineSubmitOptions = {}): Promise<SyncSubmission<T>> => {
+    const task = submitQueue.current.catch(() => undefined).then(async (): Promise<SyncSubmission<T>> => {
+      if (!user) throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in again before saving this change.');
+      await ensureLoaded();
+      const isBooking = operation === 'BOOKING_UNRESERVED' || operation === 'BOOKING_PLATFORM';
+      const estimate = options.estimatedTotalPaise;
+      if (estimate !== undefined && (!Number.isSafeInteger(estimate) || estimate <= 0)) {
+        throw new ApiError(400, 'INVALID_LOCAL_ESTIMATE', 'The saved fare estimate is invalid.');
+      }
 
-    const saved = mutationsRef.current.find((item) => item.id === mutation.id) ?? mutation;
-    if (saved.state === 'REJECTED') {
-      throw new ApiError(saved.errorStatus ?? 400, saved.errorCode ?? 'SYNC_REJECTED', saved.lastError ?? 'The server rejected this change.');
-    }
-    if (saved.state === 'SYNCED') return { state: 'SYNCED', data: saved.response as T, mutation: saved };
-    return { state: 'PENDING', mutation: saved };
+      if (isBooking) {
+        let pendingBookings = countPendingOfflineBookings(mutationsRef.current, user.id);
+        if (pendingBookings >= MAX_PENDING_OFFLINE_BOOKINGS && online) {
+          await syncNow();
+          pendingBookings = countPendingOfflineBookings(mutationsRef.current, user.id);
+        }
+        if (pendingBookings >= MAX_PENDING_OFFLINE_BOOKINGS) {
+          throw new ApiError(429, 'OFFLINE_BOOKING_LIMIT', `You can keep up to ${MAX_PENDING_OFFLINE_BOOKINGS} booking drafts pending on this device.`);
+        }
+      }
+
+      // A local-only booking must have both a cached amount and enough unreserved
+      // wallet balance. Existing PENDING/SYNCING drafts reserve their estimates.
+      if (isBooking && (!online || !onlineAuthenticated)) {
+        if (estimate === undefined) {
+          throw new ApiError(409, 'OFFLINE_FARE_UNAVAILABLE', 'Connect once and save a fare estimate before booking this route offline.');
+        }
+        const [cachedWallet, localCredits] = await Promise.all([
+          readCachedWalletBalance(user.id).catch(() => null),
+          readOfflineDemoWalletCredits(user.id).catch(() => []),
+        ]);
+        const serverBalancePaise = cachedWallet?.balancePaise ?? user.walletBalancePaise;
+        const balancePaise = serverBalancePaise + getOfflineDemoWalletCreditTotalPaise(localCredits);
+        if (!Number.isSafeInteger(balancePaise) || balancePaise <= 0) {
+          throw new ApiError(402, 'OFFLINE_WALLET_EMPTY', 'Offline booking is unavailable because the last saved wallet balance is empty.');
+        }
+        const reservedPaise = getOfflineWalletReservationPaise(mutationsRef.current, user.id, balancePaise);
+        const availablePaise = Math.max(0, balancePaise - reservedPaise);
+        if (availablePaise <= 0) {
+          throw new ApiError(402, 'OFFLINE_WALLET_EMPTY', 'Your saved wallet balance is fully reserved for pending offline booking drafts.');
+        }
+        if (estimate > availablePaise) {
+          throw new ApiError(402, 'OFFLINE_INSUFFICIENT_BALANCE', 'The saved wallet balance after pending draft reservations does not cover this estimated fare.');
+        }
+      }
+
+      const mutation: OfflineMutation = {
+        id: createMutationId(),
+        userId: user.id,
+        operation,
+        payload,
+        createdAt: new Date().toISOString(),
+        state: 'PENDING',
+        attempts: 0,
+        ...(isBooking && estimate !== undefined ? { localEstimatedTotalPaise: estimate } : {}),
+      };
+      await commit([...mutationsRef.current, mutation]);
+      if (online) await syncNow();
+
+      const saved = mutationsRef.current.find((item) => item.id === mutation.id) ?? mutation;
+      if (saved.state === 'REJECTED') {
+        throw new ApiError(saved.errorStatus ?? 400, saved.errorCode ?? 'SYNC_REJECTED', saved.lastError ?? 'The server rejected this change.');
+      }
+      if (saved.state === 'SYNCED') return { state: 'SYNCED', data: saved.response as T, mutation: saved };
+      return { state: 'PENDING', mutation: saved };
+    });
+    submitQueue.current = task.then(() => undefined, () => undefined);
+    return task;
   }, [user, ensureLoaded, commit, online, onlineAuthenticated, syncNow]);
 
   const dismiss = useCallback(async (id: string) => {
