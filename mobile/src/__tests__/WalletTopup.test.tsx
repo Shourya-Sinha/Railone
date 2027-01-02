@@ -1,14 +1,16 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { Alert, Text } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { api } from '../api';
+import { readOfflineDemoWalletCredits } from '../offlineQueue';
 import { WalletTopupScreen } from '../screens/WalletTopupScreen';
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack: jest.fn(), navigate: jest.fn() }),
 }));
-jest.mock('../AuthContext', () => ({ useAuth: () => ({ refresh: jest.fn(async () => undefined) }) }));
+jest.mock('../AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1', walletBalancePaise: 0 }, refresh: jest.fn(async () => undefined) }) }));
 jest.mock('../api', () => ({
   api: jest.fn(async () => ({ balancePaise: 73_000, txnRef: 'DEMO-TOPUP-1' })),
   messageOf: (error: unknown) => error instanceof Error ? error.message : String(error),
@@ -34,6 +36,11 @@ async function flush() {
 }
 
 describe('mobile Add Money sandbox flow', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    jest.clearAllMocks();
+  });
+
   it('uses an entered amount and enforces the sandbox top-up limits', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(async () => { renderer = ReactTestRenderer.create(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 24, right: 0, bottom: 0, left: 0 } }}><WalletTopupScreen /></SafeAreaProvider>); });
@@ -44,6 +51,29 @@ describe('mobile Add Money sandbox flow', () => {
     const add = findPressable(renderer, (node) => node.props.accessibilityRole === 'button' && textContent(node).trim() === 'Add');
     await ReactTestRenderer.act(async () => { add.props.onPress(); });
     expect(textContent(renderer.root)).toContain('Pay ₹ 1,250.00');
+  });
+
+  it('adds account-scoped offline demo credits locally without calling the wallet API', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 24, right: 0, bottom: 0, left: 0 } }}><WalletTopupScreen /></SafeAreaProvider>);
+    });
+    const amountInput = renderer.root.findAll((node) => node.props.accessibilityLabel === 'Enter amount in rupees' && typeof node.props.onChangeText === 'function')[0];
+    await ReactTestRenderer.act(async () => { amountInput.props.onChangeText('500'); });
+    const localAdd = findPressable(renderer, (node) => node.props.accessibilityRole === 'button' && textContent(node).includes('Add offline demo credits'));
+    await ReactTestRenderer.act(async () => { localAdd.props.onPress(); await flush(); });
+
+    expect(api).not.toHaveBeenCalled();
+    await expect(readOfflineDemoWalletCredits('user-1')).resolves.toMatchObject([
+      expect.objectContaining({ amountPaise: 50_000 }),
+    ]);
+    expect(alert).toHaveBeenCalledWith(
+      'Offline demo credits added',
+      expect.stringContaining('device only'),
+      expect.any(Array),
+    );
+    alert.mockRestore();
   });
 
   it('selects an amount, shows Make Payment, then reaches UPI method selection and submits only the sandbox API method', async () => {

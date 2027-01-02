@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowUpRight, Check, ChevronRight, CircleDollarSign, CreditC
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { api, messageOf } from '../api';
 import { useAuth } from '../AuthContext';
+import { addOfflineDemoWalletCredit, readCachedWalletBalance } from '../offlineQueue';
 import type { PaymentInput, RootStackParamList } from '../types';
 import { Field, Notice } from '../ui';
 
@@ -49,9 +50,9 @@ function PaymentHeader({ title, subtitle, onBack }: { title: string; subtitle: s
   </SafeAreaView>;
 }
 
-export function WalletTopupScreen({ onClose }: { onClose?: () => void } = {}) {
+export function WalletTopupScreen({ onClose, onWalletUpdated }: { onClose?: () => void; onWalletUpdated?: () => void } = {}) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
   const insets = useSafeAreaInsets();
   const orderRef = useRef(`RW1-DEMO-${Date.now().toString().slice(-8)}`).current;
   const [step, setStep] = useState<Step>('amount');
@@ -92,7 +93,27 @@ export function WalletTopupScreen({ onClose }: { onClose?: () => void } = {}) {
         body: { amountRupees, payment },
       });
       await refresh();
-      Alert.alert('Demo top-up complete', `${rupees(amountRupees)} in non-monetary test credits was added to your R-Wallet. No real money was moved. Reference: ${result.txnRef}.`, [{ text: 'Done', onPress: leave }]);
+      onWalletUpdated?.();
+      Alert.alert('Demo top-up complete', `${rupees(amountRupees)} in non-monetary test credits was added to your server wallet. No real money was moved. Reference: ${result.txnRef}.`, [{ text: 'Done', onPress: leave }]);
+    } catch (reason) { setError(messageOf(reason)); }
+    finally { setBusy(false); }
+  };
+
+  const submitOfflineDemoTopup = async () => {
+    if (!validAmount) { setError('Enter an amount between ₹100 and ₹10,000.'); return; }
+    if (!user) { setError('Sign in before adding offline demo credits.'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const cached = await readCachedWalletBalance(user.id).catch(() => null);
+      const serverBalancePaise = cached?.balancePaise ?? user.walletBalancePaise;
+      await addOfflineDemoWalletCredit(user.id, amountRupees * 100, serverBalancePaise);
+      onWalletUpdated?.();
+      Alert.alert(
+        'Offline demo credits added',
+        `${rupees(amountRupees)} in simulated credits was saved on this device only. It was not sent to the server and cannot pay an online booking.`,
+        [{ text: 'Done', onPress: leave }],
+      );
     } catch (reason) { setError(messageOf(reason)); }
     finally { setBusy(false); }
   };
@@ -137,14 +158,18 @@ export function WalletTopupScreen({ onClose }: { onClose?: () => void } = {}) {
               <Info size={17} color="#7282A8" fill="#7282A8" />
               <Text style={{ flex: 1, color: '#38435A', fontSize: 12, lineHeight: 17 }}>R-Wallet balance cannot be transferred or withdrawn.</Text>
             </View>
+            <Notice tone="warning">Offline demo top-ups are saved on this device only. They are not server wallet funds and cannot pay online bookings.</Notice>
             {error ? <Text accessibilityRole="alert" style={{ color: '#B42318', fontSize: 12, marginTop: 9 }}>{error}</Text> : null}
-            <Pressable accessibilityRole="button" onPress={() => {
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => {
               if (!validAmount) { setError('Enter an amount between ₹100 and ₹10,000.'); return; }
               setError('');
               setMainMethod('upi');
               setStep('make-payment');
-            }} style={{ minHeight: 51, alignItems: 'center', justifyContent: 'center', borderRadius: 28, backgroundColor: BRAND, marginTop: 17 }}>
+            }} style={{ minHeight: 51, alignItems: 'center', justifyContent: 'center', borderRadius: 28, backgroundColor: BRAND, marginTop: 17, opacity: busy ? 0.65 : 1 }}>
               <Text style={{ color: 'white', fontSize: 16, fontWeight: '500' }}>Add</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void submitOfflineDemoTopup()} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 28, borderWidth: 1, borderColor: BRAND, backgroundColor: 'white', marginTop: 10, opacity: busy ? 0.65 : 1 }}>
+              <Text style={{ color: BRAND, fontSize: 14, fontWeight: '700' }}>{busy ? 'Adding local credits…' : 'Add offline demo credits'}</Text>
             </Pressable>
           </ScrollView>
         </View>

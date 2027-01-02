@@ -21,6 +21,10 @@ A cross-site form can't set custom headers, and CORS limits which origins may re
 ### Idempotency for offline-capable changes
 `POST /bookings/unreserved`, `POST /bookings/platform`, `PATCH /me`, and `POST /bookings/:id/cancel` accept an optional UUID `Idempotency-Key`. Clients persist and reuse the same key for every retry of one queued mutation. The server stores the successful response with the domain change in one transaction, scoped to the authenticated user; the same key and request replay that response, while reuse with a different operation/body returns `409 CONFLICT`. Payment and wallet endpoints are intentionally not queueable and remain online-only.
 
+The mobile client also caches the last server-confirmed wallet balance and fare estimates for routes/stations previously quoted. It can hold up to 1,000 account-scoped booking drafts locally without a sync between submissions and subtracts pending draft estimates from the locally available wallet amount. These are local affordability reservations only; no fare is charged or ticket confirmed offline, and every booking fare is recalculated by the server before online payment. A server-accepted booking remains `PENDING_PAYMENT` until paid; accepting/rejecting a queued request releases that draft's local reservation. Queue sync still requires server reauthentication.
+
+The mobile app's offline Add Money option records simulated credits in a separate, account-scoped device ledger. It does not call `POST /wallet/topup`, create a server transaction, or synchronize later. These local-only credits may be included in offline booking affordability estimates but cannot pay a server booking. Actual server wallet top-ups and all payment endpoints remain online-only.
+
 ### Errors
 All errors share one shape:
 

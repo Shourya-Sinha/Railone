@@ -4,6 +4,8 @@ import { Alert, Text } from 'react-native';
 import { JourneyScreen } from '../screens/BookingScreens';
 
 const mockNavigate = jest.fn();
+const mockOfflineStatus = { online: true, onlineAuthenticated: true };
+const mockQuoteRequestFails = { value: false };
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate, canGoBack: () => true, goBack: jest.fn() }),
@@ -13,7 +15,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../OfflineSyncContext', () => {
   const submit = jest.fn();
   return {
-    useOfflineSync: () => ({ online: true, onlineAuthenticated: true, submit }),
+    useOfflineSync: () => ({ ...mockOfflineStatus, submit }),
     __mockSubmit: submit,
   };
 });
@@ -21,9 +23,13 @@ const mockSubmit = (jest.requireMock('../OfflineSyncContext') as { __mockSubmit:
 jest.mock('../offlineQueue', () => ({
   readCachedStations: jest.fn(async () => []),
   writeCachedStations: jest.fn(async () => undefined),
+  readCachedFareQuote: jest.fn(async () => null),
+  writeCachedFareQuote: jest.fn(async () => undefined),
+  writeCachedWalletBalance: jest.fn(async () => undefined),
 }));
 jest.mock('../api', () => ({
   api: jest.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
+    if (path === '/fares/quote' && mockQuoteRequestFails.value) throw new Error('Network unavailable');
     if (path.startsWith('/stations')) {
       return { results: [
         { code: 'BKG', name: 'Banka Ghat', city: 'Patna', state: 'Bihar' },
@@ -42,7 +48,7 @@ jest.mock('../api', () => ({
       totalPaise: adultPaise * adults + Math.round(adultPaise / 2) * children,
     } };
   }),
-  isTemporaryApiFailure: () => false,
+  isTemporaryApiFailure: () => mockQuoteRequestFails.value,
   messageOf: (error: unknown) => error instanceof Error ? error.message : String(error),
 }));
 
@@ -61,6 +67,15 @@ async function flush() {
 }
 
 describe('mobile Unreserved booking details', () => {
+  beforeEach(() => {
+    mockOfflineStatus.online = true;
+    mockOfflineStatus.onlineAuthenticated = true;
+    mockQuoteRequestFails.value = false;
+    mockNavigate.mockClear();
+    mockSubmit.mockReset();
+    jest.clearAllMocks();
+  });
+
   it('defaults to Mail/Express and updates the fare after choosing Ordinary or Superfast', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(async () => {
@@ -103,6 +118,43 @@ describe('mobile Unreserved booking details', () => {
     expect(renderer.root.findAllByType(Text).some((node) => node.props.children === '₹50')).toBe(true);
   });
 
+  it('uses a cached route estimate offline and passes its total for local wallet reservation', async () => {
+    mockOfflineStatus.online = false;
+    mockOfflineStatus.onlineAuthenticated = false;
+    mockQuoteRequestFails.value = true;
+    const cachedQuote = {
+      fareTableVersion: 'cached-v1', disclaimer: 'Saved demo estimate', trainType: 'EXPRESS', classCode: 'II',
+      perAdultPaise: 2_100, perChildPaise: 1_050, adults: 1, children: 0,
+      lines: [{ label: 'Adult', quantity: 1, unitPaise: 2_100, amountPaise: 2_100 }], totalPaise: 2_100,
+    };
+    const readCachedFareQuote = (jest.requireMock('../offlineQueue') as { readCachedFareQuote: jest.Mock }).readCachedFareQuote;
+    readCachedFareQuote.mockResolvedValueOnce(cachedQuote);
+    mockSubmit.mockResolvedValueOnce({ state: 'PENDING', mutation: { id: 'draft-1' } });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<JourneyScreen />);
+      await flush();
+    });
+    const proceed = findPressable(renderer, (node) => node.props.accessibilityRole === 'button' && textContent(node).includes('Continue to passengers'));
+    await ReactTestRenderer.act(async () => { proceed.props.onPress(); await flush(); await flush(); await flush(); });
+
+    expect(readCachedFareQuote).toHaveBeenCalledWith({ type: 'UNRESERVED', from: 'BKG', to: 'PNBE', trainType: 'EXPRESS' });
+    expect(textContent(renderer.root)).toContain('₹21');
+    const acknowledgement = findPressable(renderer, (node) => node.props.accessibilityRole === 'checkbox' && textContent(node).includes('I understand this prototype creates a simulated journey booking.'));
+    await ReactTestRenderer.act(async () => { acknowledgement.props.onPress(); });
+    const bookNow = findPressable(renderer, (node) => node.props.accessibilityRole === 'button' && textContent(node).includes('Book Now'));
+    expect(bookNow.props.disabled).toBe(false);
+    await ReactTestRenderer.act(async () => { bookNow.props.onPress(); await flush(); });
+
+    expect(mockSubmit).toHaveBeenCalledWith(
+      'BOOKING_UNRESERVED',
+      expect.objectContaining({ from: 'BKG', to: 'PNBE', trainType: 'EXPRESS', adults: 1, children: 0 }),
+      { estimatedTotalPaise: 2_100 },
+    );
+    expect(mockNavigate).not.toHaveBeenCalledWith('Checkout', expect.anything());
+  });
+
   it('requires the prototype acknowledgement, then sends Book Now straight to checkout', async () => {
     mockNavigate.mockClear();
     mockSubmit.mockReset();
@@ -124,7 +176,11 @@ describe('mobile Unreserved booking details', () => {
     expect(enabledBookNow.props.disabled).toBe(false);
     await ReactTestRenderer.act(async () => { enabledBookNow.props.onPress(); await flush(); });
 
-    expect(mockSubmit).toHaveBeenCalledWith('BOOKING_UNRESERVED', expect.objectContaining({ from: 'BKG', to: 'PNBE', trainType: 'EXPRESS', adults: 1, children: 0 }));
+    expect(mockSubmit).toHaveBeenCalledWith(
+      'BOOKING_UNRESERVED',
+      expect.objectContaining({ from: 'BKG', to: 'PNBE', trainType: 'EXPRESS', adults: 1, children: 0 }),
+      { estimatedTotalPaise: 3500 },
+    );
     expect(mockNavigate).toHaveBeenCalledWith('Checkout', { bookingId: 'booking-1' });
   });
 });
