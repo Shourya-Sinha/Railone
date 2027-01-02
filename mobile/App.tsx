@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StatusBar, Text, View } from 'react-native';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, useFocusEffect } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Home, Menu, Ticket, UserRound } from 'lucide-react-native';
@@ -24,10 +24,28 @@ import { CheckoutScreen, HistoryScreen, PnrScreen, PlatformScreen, RunningStatus
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
 const ServicesVisibilityContext = React.createContext(true);
+const OfflineBannerHiddenContext = React.createContext(false);
+const SetOfflineBannerHiddenContext = React.createContext<React.Dispatch<React.SetStateAction<boolean>> | null>(null);
 const navTheme = {
   ...DefaultTheme,
   colors: { ...DefaultTheme.colors, background: COLORS.canvas, card: COLORS.white, primary: COLORS.brand, text: COLORS.ink, border: COLORS.line },
 };
+
+function OfflineBannerVisibilityProvider({ children }: React.PropsWithChildren) {
+  const [hidden, setHidden] = useState(false);
+  return <OfflineBannerHiddenContext.Provider value={hidden}>
+    <SetOfflineBannerHiddenContext.Provider value={setHidden}>{children}</SetOfflineBannerHiddenContext.Provider>
+  </OfflineBannerHiddenContext.Provider>;
+}
+
+function UnreservedBookingRoute() {
+  const setBannerHidden = React.useContext(SetOfflineBannerHiddenContext);
+  useFocusEffect(React.useCallback(() => {
+    setBannerHidden?.(true);
+    return () => setBannerHidden?.(false);
+  }, [setBannerHidden]));
+  return <UnreservedJourneyScreen />;
+}
 
 function HomeTabScreen() {
   const showServices = React.useContext(ServicesVisibilityContext);
@@ -82,9 +100,10 @@ function mutationLabel(operation: string, state: string) {
 }
 
 function OfflineSyncBanner() {
+  const hidden = React.useContext(OfflineBannerHiddenContext);
   const { user, onlineAuthenticated } = useAuth();
   const { online, syncing, mutations, syncNow, dismiss } = useOfflineSync();
-  if (!user) return null;
+  if (!user || hidden) return null;
   const current = mutations.filter((item) => item.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const pending = current.filter((item) => item.state === 'PENDING' || item.state === 'SYNCING');
   const visible = current.filter((item) => item.state === 'REJECTED' || item.state === 'SYNCED').slice(0, 3);
@@ -129,7 +148,7 @@ function RootNavigator() {
         <Stack.Screen name="GuestPreview" component={GuestPreviewScreen} options={{ title: 'Guest preview' }} />
       </> : <>
         <Stack.Screen name="MainTabs" component={TabNavigator} options={{ headerShown: false }} />
-        <Stack.Screen name="Unreserved" component={UnreservedJourneyScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Unreserved" component={UnreservedBookingRoute} options={{ headerShown: false }} />
         <Stack.Screen name="Platform" component={PlatformScreen} />
         <Stack.Screen name="Reserved" component={ReservedScreen} />
         <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ presentation: 'modal' }} />
@@ -163,9 +182,11 @@ function App() {
       <AuthProvider>
         <OfflineSyncProvider>
           <StatusBar barStyle="dark-content" />
-          <NavigationContainer theme={navTheme}>
-            <RootNavigator />
-          </NavigationContainer>
+          <OfflineBannerVisibilityProvider>
+            <NavigationContainer theme={navTheme}>
+              <RootNavigator />
+            </NavigationContainer>
+          </OfflineBannerVisibilityProvider>
         </OfflineSyncProvider>
       </AuthProvider>
     </SafeAreaProvider>
